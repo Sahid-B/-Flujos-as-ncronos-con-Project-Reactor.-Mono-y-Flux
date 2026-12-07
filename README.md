@@ -8,24 +8,103 @@
 | Práctica | Laboratorio 2.2: Flujos asíncronos con Project Reactor |
 | Estudiante | Sahid Bosquez |
 | NRC | 32808 |
+| Docente | Ing. John Javier Cruz Garzón, Mgtr. |
 | Fecha | 2026-12-06 |
 | Repositorio | _(pendiente: URL del repositorio en GitHub/GitLab)_ |
 
 ## Requisitos y comandos
 
 - Java 21 (Eclipse Temurin 21.0.13), Apache Maven 3.9.11.
-- Reactor 3.8.9 (`reactor-bom` 2025.0.9), JUnit 5.11.4.
+- Reactor 3.8.9 (`reactor-bom` 2025.0.9), `reactor-test`, JUnit 5.11.4.
+
+Desde la raíz del proyecto, en PowerShell:
 
 ```powershell
-# Pruebas
+# Pruebas (7 pruebas)
 mvn test
+
+# Escenarios con traza
+mvn -q compile exec:java "-Dexec.args=EXITO"
+mvn -q compile exec:java "-Dexec.args=ERROR"
+mvn -q compile exec:java "-Dexec.args=CANCELACION"
 
 # Demostración de señales (Fase 2)
 mvn -q compile exec:java "-Dexec.mainClass=ec.edu.espe.pa.reactivo.Demostracion"
 ```
 
 > En PowerShell los argumentos `-D...` van entre comillas; si no, PowerShell corta el argumento en el primer punto.
-> En el `pom.xml`, `exec-maven-plugin` usa `<mainClass>${exec.mainClass}</mainClass>` con `App` como valor por defecto, para que `-Dexec.mainClass` pueda elegir otra clase.
+> En el `pom.xml`, `exec-maven-plugin` usa `<mainClass>${exec.mainClass}</mainClass>` con `App` como valor por defecto, para que `-Dexec.mainClass` pueda elegir otra clase (si se escribe la clase fija, le gana a `-D`).
+
+## Bitácora resumida
+
+La bitácora completa está en `evidencias/bitacora.md`.
+
+| Punto de control | Predicción | Lo observado | Diferencias y cómo se resolvieron |
+|---|---|---|---|
+| 1. Proyecto y prueba de humo | Java 21, Reactor 3.8.x, BUILD SUCCESS | Java 21.0.13, Reactor 3.8.9, 1 prueba OK | Maven no estaba instalado y luego usaba Java 25: se instaló Maven 3.9.11 y Temurin 21 y se configuró `JAVA_HOME`. `-Dincludes` necesitaba comillas en PowerShell. |
+| 2. Demostración | "Mono definido" antes que `onSubscribe`; dato del Mono en `parallel-N` | Se cumplió; `onSubscribe` en el hilo de `exec:java` | `exec:java` ejecutaba `App`: se cambió el pom a `${exec.mainClass}`. Con `take(3)` también se observó cancelación (la guía decía que no). |
+| 3. Modelo y traza | `INC-002 - EN_PROCESO`, nulos rechazados, columnas alineadas | Se cumplió (t = 0 y 1 ms) | — |
+| 4. Consulta simulada | 0 líneas sin suscribirse; resultado ~200 ms después en `parallel-N` | Se cumplió (219 ms y 211 ms) | El primer inicio salió en t = 100 ms por la carga inicial de Reactor; lo que importa es la diferencia. |
+| 5. concatMap vs flatMap | concatMap: 0/200/400/600 ms en orden; flatMap: todo junto, sin orden | Se cumplió; flatMap entregó INC-003, INC-001, INC-002 | La primera ejecución con flatMap no tenía el cambio guardado; se repitió. |
+| 6. Escenarios | Error sin INC-003; cancelación sin INC-002 ni FINALIZACION | Se cumplió; CANCELACION antes que CONSUMIDOR_CANCELA | — |
+| 7. Pruebas | 7 pruebas OK; la mutación rompe éxito y cancelación | 7 OK; la mutación rompió 3 (también la de error) | Se agregó a la prueba de cancelación la comprobación de `CANCELACION` en la traza para detectar la falta de `doOnCancel`. |
+
+## Descripción de la solución
+
+```
+src/main/java/ec/edu/espe/pa/reactivo/
+├── modelo/      EstadoIncidencia (enum), Incidencia (record con resumen())
+├── traza/       Traza
+├── servicio/    ModoSimulacion, ServicioIncidencias
+├── flujo/       FlujoResumenes
+├── Demostracion.java
+└── App.java
+```
+
+- **`Incidencia` / `EstadoIncidencia`:** el record valida que `id` y `estado` no sean nulos y `resumen()` devuelve `ID - ESTADO`. El enum evita estados mal escritos.
+- **`Traza`:** arma cada línea con `escenario | evento | id | t | hilo | detalle`. El tiempo se mide con el `Scheduler` (`reloj.now()`), no con `System.currentTimeMillis()`, para que en las pruebas use el reloj virtual. Guarda las líneas en una `CopyOnWriteArrayList` porque se escriben desde varios hilos.
+- **`ServicioIncidencias`:** `consultar(id)` devuelve `Mono<Incidencia>`: `Mono.delay(200 ms).flatMap(tick -> buscar(id)).doOnSubscribe(INICIO_CONSULTA)`. `buscar(id)` siempre devuelve un Mono (`Mono.just` o `Mono.error`), nunca lanza con `throw`. En modo `FALLO_INC_002`, INC-002 falla con `IllegalStateException("Consulta fallida: INC-002")`.
+- **`FlujoResumenes`:** `resumenes()` = `Flux.fromIterable(IDS).concatMap(servicio::consultar).map(Incidencia::resumen)` más `doOnSubscribe`, `doOnNext`, `doOnComplete`, `doOnError` y `doOnCancel`. Devuelve el Flux **sin suscribirse**; los `doOn*` están al final del método para quedar aguas arriba del consumidor y ver su cancelación.
+- **`App`:** el consumidor. Elige el escenario por argumento, se suscribe con un `BaseSubscriber` (que puede llamar a `cancel()` en `hookOnNext`) y espera en `main` con un `CountDownLatch` con tiempo máximo, porque los hilos `parallel-N` son demonio.
+- **Cómo se simula la demora sin bloquear:** `Mono.delay` programa un aviso en `Schedulers.parallel()` y libera el hilo de inmediato; cuando el aviso llega, `flatMap` busca la incidencia. No hay `Thread.sleep()`, `block()` ni `blockLast()` en la canalización. Las únicas esperas están en `App`, en el borde del programa.
+
+## Trazas
+
+Las trazas completas, con las líneas clave marcadas al final de cada archivo, están en `evidencias/`.
+
+**Éxito (`traza-exito.txt`):** las tres consultas se ejecutan una tras otra; cada `INICIO_CONSULTA` sale justo después del dato anterior (347 y 555 ms), los datos llegan cada ~200 ms (346, 554, 760 ms) y el flujo termina con `FINALIZACION` y `CONSUMIDOR_COMPLETA` (761 ms). `MAIN_LIBRE` sale 3 ms después del primer inicio.
+
+**Error (`traza-error.txt`):** INC-001 llega bien (313 ms); INC-002 empieza y 219 ms después aparecen `ERROR` (`IllegalStateException: Consulta fallida: INC-002`) y `CONSUMIDOR_ERROR`. No hay ninguna línea de INC-003 ni `FINALIZACION`: `onError` es terminal.
+
+**Cancelación (`traza-cancelacion.txt`):** el consumidor recibe INC-001 (302 ms) y cancela; aparecen `CANCELACION` (302 ms) y después `CONSUMIDOR_CANCELA` (303 ms). En los 600 ms siguientes (`FIN_OBSERVACION` en 907 ms) no llega nada: no se inicia INC-002 y no hay `FINALIZACION`.
+
+## Pruebas
+
+Todas usan `StepVerifier.withVirtualTime` con el flujo construido dentro del proveedor y `verify(TIEMPO_MAXIMO)` (2 s), salvo `definirLaConsultaNoLaEjecuta`, que no se suscribe.
+
+| Clase | Prueba | Resultado esperado | Obtenido |
+|---|---|---|---|
+| ReactorDisponibleTest | `reactorYReactorTestEstanDisponibles` | A, B y onComplete | ✅ Pasa |
+| ServicioIncidenciasTest | `laDemoraIniciaAlSuscribirseYDura200Ms` | Nada durante 199 ms; INC-001 a los 200 ms y onComplete | ✅ Pasa |
+| ServicioIncidenciasTest | `enModoDePruebaInc002FallaDespuesDeSuDemora` | Nada durante 199 ms; IllegalStateException "Consulta fallida: INC-002" a los 200 ms | ✅ Pasa |
+| ServicioIncidenciasTest | `definirLaConsultaNoLaEjecuta` | La traza sigue vacía sin suscripción | ✅ Pasa |
+| FlujoResumenesTest | `exitoEmiteLasTresLineasEnOrdenYCompleta` | Las tres líneas en orden, cada 200 ms, y onComplete | ✅ Pasa |
+| FlujoResumenesTest | `errorEnInc002SePropagaYNoSeEmiteInc003` | INC-001, luego IllegalStateException con el mensaje exacto; la traza no menciona INC-003 | ✅ Pasa |
+| FlujoResumenesTest | `cancelacionTrasLaPrimeraLineaLlegaALaFuente` | INC-001 y cancelación; la sonda confirma suscripción y cancelación; la traza tiene CANCELACION y no INICIO de INC-002 | ✅ Pasa |
+
+**Resultado de `mvn test`** (`evidencias/mvn-test.txt`): `Tests run: 7, Failures: 0, Errors: 0, Skipped: 0` — BUILD SUCCESS.
+
+**Rupturas a propósito (paso 7.5):**
+
+| Cambio | Pruebas que fallaron | Mensaje |
+|---|---|---|
+| Mensaje "Consulta fallida" → "Consulta errada" | `errorEnInc002...`, `enModoDePrueba...` | `expected: <Consulta fallida: INC-002> but was: <Consulta errada: INC-002>` |
+| Quitar `doOnCancel` | `cancelacionTrasLaPrimeraLinea...` | `doOnCancel debe registrar CANCELACION ==> expected: <true> but was: <false>` |
+| Demora 200 → 100 ms | `laDemoraIniciaAlSuscribirse...`, `enModoDePrueba...` | `expected no event: onNext(Incidencia[id=INC-001, estado=ABIERTA])` |
+
+Con la demora en 100 ms, las pruebas de `FlujoResumenesTest` siguieron pasando porque calculan su espera a partir de `ServicioIncidencias.DEMORA`; las del servicio, con 199 ms fijos, sí lo detectaron.
+
+**Mutación manual (paso 7.6, concatMap → flatMap):** `Tests run: 7, Failures: 3`. Fallaron `exitoEmite...` (*Unexpected completion during a no-event expectation*), `cancelacion...` (*No debe iniciarse la consulta de INC-002*) y también `errorEnInc002...` (*Unexpected error during a no-event expectation*), porque con flatMap INC-002 empieza en t = 0 y falla a los 200 ms. Al restaurar concatMap vuelven a pasar las 7.
 
 ## Preguntas de análisis
 
@@ -96,3 +175,70 @@ Después de cancelar no hay `onComplete` porque la cancelación no es una forma 
 - `MAIN_LIBRE` aparece apenas 3–4 ms después de la suscripción (124 ms en éxito), antes de cualquier dato: `subscribe` devolvió el control a `main` de inmediato.
 - En la canalización no hay `Thread.sleep()`, `block()`, `blockFirst()` ni `blockLast()`; la demora se hace solo con `Mono.delay`, que programa un aviso y libera el hilo. Las únicas esperas (`CountDownLatch.await` y la ventana de 600 ms de la cancelación) están en `App`, en el borde del programa y fuera de la canalización.
 - En las pruebas con tiempo virtual (Fase 7), 600 ms de demoras se verifican sin esperarlos realmente, algo imposible si la espera dependiera de un hilo dormido.
+
+## Preguntas de evaluación
+
+### ¿Qué diferencia hay entre Mono y Flux, y por qué la consulta devuelve `Mono<Incidencia>` mientras el resumen devuelve `Flux<String>`?
+
+`Mono` emite como máximo un valor y luego termina (o falla); `Flux` emite una secuencia de cero o más valores y luego termina (o falla). Consultar una incidencia por su id produce a lo sumo un resultado, por eso `consultar(id)` devuelve `Mono<Incidencia>`. El resumen recorre las tres incidencias y produce una línea por cada una, es decir, una secuencia, por eso `resumenes()` devuelve `Flux<String>`.
+
+### ¿Por qué `Mono.delay` no bloquea un hilo mientras `Thread.sleep()` sí lo hace? ¿Qué ocurriría con los hilos `parallel-N` si usara `Thread.sleep()` dentro de la canalización?
+
+`Mono.delay` no espera: programa una tarea en `Schedulers.parallel()` para dentro de 200 ms y devuelve el control de inmediato; mientras tanto ningún hilo está ocupado. `Thread.sleep(200)` deja el hilo actual detenido sin hacer nada durante 200 ms. `Schedulers.parallel()` tiene tantos hilos como núcleos del procesador; si cada consulta durmiera uno de esos hilos, con varias consultas a la vez se ocuparían todos y el resto del trabajo reactivo (otros temporizadores, otros flujos) quedaría esperando. Además, en las pruebas con tiempo virtual un `Thread.sleep` no se puede adelantar con `thenAwait`, así que las pruebas tardarían de verdad o fallarían.
+
+### ¿Por qué, en el escenario de error, no se emite una línea para INC-003? ¿Qué cambiaría si aplicara `onErrorResume` dentro de `concatMap` o después de él?
+
+Porque `onError` es una señal terminal: cuando la consulta de INC-002 falla, `concatMap` propaga el error hacia abajo y cancela el resto, así que nunca se suscribe a la consulta de INC-003 (en la traza no hay ni `INICIO_CONSULTA` de INC-003).
+- **`onErrorResume` dentro de `concatMap`** (aplicado al `Mono` de cada consulta, por ejemplo `concatMap(id -> servicio.consultar(id).onErrorResume(e -> ...))`): el error de INC-002 se reemplaza por un valor alternativo (por ejemplo `INC-002 - NO_DISPONIBLE`) dentro de esa consulta; `concatMap` ve una consulta que terminó bien y sigue con INC-003, y el flujo completa con `onComplete`.
+- **`onErrorResume` después de `concatMap`:** el error ya terminó el flujo principal; `onErrorResume` solo cambia la señal de error por otro publicador (un valor por defecto o un flujo vacío), pero INC-003 tampoco se consulta, porque `concatMap` ya fue cancelado.
+
+### ¿Por qué `doOnCancel` debe ubicarse aguas arriba del punto donde el consumidor deja de solicitar datos? Dé un ejemplo en el que no se ejecute.
+
+La cancelación viaja del consumidor hacia la fuente, así que solo la ven los operadores que están entre la fuente y el punto donde se cancela. Si `doOnCancel` queda aguas abajo de ese punto, la señal nunca pasa por él. Ejemplo de la Demostración:
+
+```java
+Flux.just("A", "B", "C")
+    .take(1)
+    .doOnCancel(() -> System.out.println("nunca se imprime"))
+    .subscribe(System.out::println);
+```
+
+`take(1)` cancela hacia arriba (hacia `Flux.just`), pero hacia abajo envía `onComplete`, así que el `doOnCancel` que está después nunca se ejecuta. Por eso en `FlujoResumenes` los `doOn*` están dentro de `resumenes()`, aguas arriba de `App` o de la prueba que cancela.
+
+### ¿Qué ventajas ofrece `StepVerifier.withVirtualTime` frente a esperar en tiempo real, y por qué el flujo debe construirse dentro del proveedor?
+
+Con tiempo virtual, `thenAwait` adelanta un reloj simulado en lugar de esperar: las 600 ms de demoras de un escenario se verifican en milisegundos (`FlujoResumenesTest` completo tardó 0.33 s), y los tiempos son exactos y repetibles (en las trazas de las pruebas salen 0, 200, 400 y 600 ms justos), así que las pruebas no dependen de la carga de la máquina. Además permite verificar que "no pasa nada" durante 199 ms con `expectNoEvent`.
+
+El flujo debe construirse dentro del proveedor porque `withVirtualTime` reemplaza los `Schedulers` por el reloj virtual justo antes de llamar al proveedor. `Mono.delay` y la `Traza` toman `Schedulers.parallel()` al crearse: si se crean fuera, usan el reloj real, `thenAwait` no los adelanta y la prueba se queda esperando hasta el `TIEMPO_MAXIMO`.
+
+### ¿Qué confirma `PublisherProbe.assertWasCancelled()` que no confirma `thenCancel()` por sí solo?
+
+`thenCancel()` solo es la acción del verificador: cancela su suscripción y termina el script, pero no comprueba nada sobre la fuente. `assertWasCancelled()` confirma que la señal de cancelación **llegó** al publicador envuelto por la sonda, es decir, que subió por la cadena hasta el flujo de `resumenes()`. Aun así, la sonda está fuera de `resumenes()`: no prueba que el `doOnCancel` interno se ejecutó. Por eso la prueba también comprueba que la traza tenga `CANCELACION` (paso 7.5: al quitar `doOnCancel`, la sonda seguía pasando y solo falló esa comprobación).
+
+## Análisis
+
+- **Por qué concatMap conserva el orden:** se suscribe a una consulta a la vez y solo pide la siguiente cuando termina la anterior. Lo muestran las trazas (cada `INICIO_CONSULTA` justo después del dato anterior) y lo comprueba la prueba de éxito con `expectNoEvent`; con flatMap el orden se rompió y la prueba falló.
+- **Cancelación vs. finalización normal:** la finalización es `onComplete`, la decide la fuente y baja; la cancelación es `cancel`, la decide el consumidor y sube. Después de cancelar no hay `onComplete` ni `onError`.
+- **Tiempos e hilos:** los datos llegan cada ~200 ms en hilos `parallel-N` y `main` queda libre a los 3–4 ms de suscribirse. Un cambio de hilo por sí solo no prueba que no se bloquee (un `Thread.sleep` en `parallel` también mostraría `parallel-N`); lo prueban `MAIN_LIBRE`, la ausencia de llamadas bloqueantes en la canalización y que las pruebas con tiempo virtual pasen sin esperar.
+
+## Reflexión personal
+
+_(Escribir con tus propias palabras: qué paso te costó más, qué error te enseñó más y qué harías distinto la próxima vez.)_
+
+## Conclusiones
+
+- Mono y Flux son perezosos: definirlos solo describe la canalización; la ejecución, incluida la demora, empieza al suscribirse.
+- `Mono.delay` permite simular latencia sin bloquear hilos; `main` quedó libre en pocos milisegundos en todos los escenarios.
+- `concatMap` garantiza que las consultas se ejecuten en orden y una a la vez; `flatMap` las ejecuta en paralelo y no garantiza el orden.
+- `onComplete`, `onError` y `cancel` son señales distintas: las dos primeras bajan desde la fuente y son terminales; la cancelación sube desde el consumidor y detiene el trabajo pendiente.
+- La posición de los `doOn*` determina qué observan.
+- Las pruebas con `StepVerifier` y tiempo virtual verifican el comportamiento en milisegundos y de forma repetible, y la mutación manual demostró que detectan un cambio de `concatMap` por `flatMap`.
+
+## Recomendaciones
+
+- Devolver el `Flux` o el `Mono` sin suscribirse; la suscripción le corresponde al consumidor.
+- Simular la latencia con `Mono.delay` y dejar cualquier espera bloqueante solo en el borde del programa.
+- Elegir el operador según el requisito: `concatMap` para orden y secuencia, `flatMap` para concurrencia, `flatMapSequential` para concurrencia con orden de salida.
+- Ubicar los `doOn*` a propósito y, en las pruebas, comprobar los efectos internos (como la traza) además de lo que ve la sonda.
+- Probar siempre con tiempo virtual y un tiempo máximo de verificación, y romper el código a propósito para confirmar que las pruebas fallan cuando deben.
+- En PowerShell, escribir entre comillas los argumentos `-D...` de Maven.

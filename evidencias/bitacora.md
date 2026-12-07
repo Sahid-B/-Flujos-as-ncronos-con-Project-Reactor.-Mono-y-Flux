@@ -249,3 +249,49 @@ escenario=NORMAL | evento=FINALIZACION | id=- | t= 315 ms | hilo=parallel-3
 - Tengo en `evidencias` las tres trazas generadas por mi programa, con un comentario al final de cada una que marca las líneas clave. Las convertí a UTF-8 porque `Tee-Object` las guardó en UTF-16.
 - Respondí en el README las preguntas de análisis 3 y 4.
 - **Commit:** `fase6: escenarios con trazas`.
+
+## Fase 7. Pruebas automatizadas con StepVerifier y tiempo virtual
+
+### 2026-12-06 22:36 - Paso 7.1: prueba de éxito (modelo de la guía)
+- **Qué hice:** creé `FlujoResumenesTest` con el método `crearFlujo`, que arma la traza y el flujo **dentro** del proveedor de `withVirtualTime`, y copié la prueba `exitoEmiteLasTresLineasEnOrdenYCompleta`.
+- **Qué comprueba cada `expectNoEvent(CASI_DEMORA)`:** que durante 199 ms de tiempo virtual no llega ninguna señal. El primero comprueba que INC-001 no llega antes de sus 200 ms. El segundo y el tercero comprueban que INC-002 e INC-003 tampoco llegan antes de tiempo, es decir, que cada consulta empezó recién cuando terminó la anterior. Luego `thenAwait(1 ms)` completa los 200 ms y `expectNext` exige la línea exacta.
+- **Qué pasaría si INC-002 empezara antes de tiempo** (por ejemplo con flatMap): INC-002 llegaría a los 200 ms junto con INC-001 y el segundo `expectNoEvent` fallaría porque aparece un `onNext` cuando no debía haber eventos.
+
+### 2026-12-06 22:38 - Pasos 7.2 a 7.4: pruebas completadas
+- **7.2 (error):** avanzo 199 + 1 ms y verifico `INC-001 - ABIERTA`; avanzo otros 199 + 1 ms y con `expectErrorSatisfies` compruebo que el error es `IllegalStateException` con el mensaje exacto `Consulta fallida: INC-002`. Después compruebo que ninguna línea de la traza contiene `INC-003`.
+- **7.3 (cancelación):** con un `PublisherProbe` envolviendo el flujo, avanzo hasta la primera línea, llamo a `thenCancel()` y luego compruebo con la sonda `assertWasSubscribed()` y `assertWasCancelled()`. Agregué dos comprobaciones sobre la traza: que exista `evento=CANCELACION` y que **no** exista `INICIO_CONSULTA` de INC-002.
+  - **Por qué agregué la comprobación de CANCELACION:** la sonda está fuera de `resumenes()`, así que ve la cancelación aunque se quite el `doOnCancel` de dentro del método. Sin esa línea, la ruptura "quitar doOnCancel" del paso 7.5 no la detectaría ninguna prueba.
+- **7.4 (servicio):** `enModoDePruebaInc002FallaDespuesDeSuDemora` sigue el modelo de la primera prueba con FALLO_INC_002 e INC-002 (199 ms sin eventos, luego el error esperado). `definirLaConsultaNoLaEjecuta` llama a `consultar("INC-001")` sin suscribirse y comprueba que la traza sigue vacía.
+- **Predicción:** las 7 pruebas pasan en pocos milisegundos, porque el tiempo virtual no espera de verdad.
+
+### 2026-12-06 22:46 - Ejecución de `mvn test`
+- **Resultado:** `Tests run: 7, Failures: 0, Errors: 0, Skipped: 0`, BUILD SUCCESS. `FlujoResumenesTest` tardó 0.333 s en total para simular 600 ms de demoras por escenario.
+- **Observación:** en las trazas que imprimen las pruebas los tiempos son exactos (t = 0, 200, 400 y 600 ms) y todo ocurre en el hilo `main`. Con `withVirtualTime`, el reloj virtual reemplaza a `Schedulers.parallel()`: `thenAwait` adelanta el reloj y ejecuta las tareas programadas en el mismo hilo de la prueba. Por eso no aparecen hilos `parallel-N` ni los ~100 ms de carga inicial.
+
+### 2026-12-06 22:47 - Paso 7.5: romper el código a propósito (una cosa a la vez)
+1. **Cambié el mensaje del error** (`"Consulta fallida: "` → `"Consulta errada: "`).
+   - **Fallaron 2:** `FlujoResumenesTest.errorEnInc002SePropagaYNoSeEmiteInc003` y `ServicioIncidenciasTest.enModoDePruebaInc002FallaDespuesDeSuDemora`.
+   - **Mensaje:** `expectation "expectErrorSatisfies" failed (assertion failed on exception <java.lang.IllegalStateException: Consulta errada: INC-002>): expected: <Consulta fallida: INC-002> but was: <Consulta errada: INC-002>`.
+   - Restauré el mensaje.
+2. **Quité `doOnCancel` de `resumenes()`.**
+   - **Falló 1:** `FlujoResumenesTest.cancelacionTrasLaPrimeraLineaLlegaALaFuente`.
+   - **Mensaje:** `doOnCancel debe registrar CANCELACION ==> expected: <true> but was: <false>`.
+   - `assertWasCancelled()` de la sonda seguía pasando, lo que confirma por qué hacía falta la comprobación sobre la traza.
+   - Restauré `doOnCancel`.
+3. **Cambié la demora a 100 ms.**
+   - **Fallaron 2:** `ServicioIncidenciasTest.laDemoraIniciaAlSuscribirseYDura200Ms` (`expected no event: onNext(Incidencia[id=INC-001, estado=ABIERTA])`) y `ServicioIncidenciasTest.enModoDePruebaInc002FallaDespuesDeSuDemora` (`Unexpected error during a no-event expectation: java.lang.IllegalStateException: Consulta fallida: INC-002`).
+   - Las 3 pruebas de `FlujoResumenesTest` **siguieron pasando**, porque calculan `CASI_DEMORA` a partir de `ServicioIncidencias.DEMORA`, así que se ajustan solas a los 100 ms. Las que detectan el cambio son las del servicio, que tienen los 199 ms escritos a mano.
+   - Restauré los 200 ms.
+
+### 2026-12-06 22:49 - Paso 7.6: prueba de mutación (concatMap → flatMap)
+- **Predicción:** deben fallar la prueba de éxito y la de cancelación.
+- **Resultado:** fallaron **3** (`Tests run: 7, Failures: 3`):
+  - `exitoEmiteLasTresLineasEnOrdenYCompleta`: `Unexpected completion during a no-event expectation`. Con flatMap las tres consultas empiezan juntas y todo termina a los 200 ms, cuando la prueba esperaba no recibir nada.
+  - `cancelacionTrasLaPrimeraLineaLlegaALaFuente`: `No debe iniciarse la consulta de INC-002 ==> expected: <true> but was: <false>`. Con flatMap INC-002 empieza al suscribirse, antes de la primera línea.
+  - `errorEnInc002SePropagaYNoSeEmiteInc003`: `Unexpected error during a no-event expectation: IllegalStateException: Consulta fallida: INC-002`. No estaba en la predicción: con flatMap INC-002 también empieza en t = 0 y falla a los 200 ms, junto con INC-001, así que el error llega cuando la prueba esperaba 199 ms sin eventos.
+- Mis pruebas son suficientes: detectan la mutación. Restauré `concatMap` y comprobé que `src/main` quedó igual que en el último commit.
+
+### 2026-12-06 22:50 - Punto de control 7
+- `mvn test | Tee-Object evidencias/mvn-test.txt` → `Tests run: 7, Failures: 0, Errors: 0, Skipped: 0`, BUILD SUCCESS (1 en `ReactorDisponibleTest`, 3 en `ServicioIncidenciasTest` y 3 en `FlujoResumenesTest`). Convertí `mvn-test.txt` a UTF-8.
+- Ninguna clase usa `Thread.sleep()`, `block()` ni `blockLast()` dentro de la canalización; la única espera real es la de `App`, fuera del flujo.
+- **Commit:** `fase7: pruebas con StepVerifier`.
