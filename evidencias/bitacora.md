@@ -109,3 +109,43 @@ escenario=PRUEBA | evento=DATO_EMITIDO | id=INC-001 | t=   1 ms | hilo=ec.edu.es
 ### 2026-12-06 19:49 - Punto de control 3
 - `new Incidencia("INC-002", EstadoIncidencia.EN_PROCESO).resumen()` devuelve `INC-002 - EN_PROCESO`; una incidencia con id o estado nulo no se puede construir; la traza muestra columnas alineadas.
 - **Commit:** `fase3: modelo y traza`.
+
+## Fase 4. Consulta simulada con Mono y demora no bloqueante
+
+### 2026-12-06 19:55 - Paso 4.1: estructura del servicio
+- **Qué hice:** creé el enum `ModoSimulacion` (NORMAL, FALLO_INC_002) y la clase `ServicioIncidencias` con las constantes `DEMORA` (200 ms) e `ID_QUE_FALLA` ("INC-002"), el mapa `DATOS` con las tres incidencias y el constructor. Compilé con `mvn -q compile` sin errores.
+
+### 2026-12-06 19:58 - Paso 4.2: `buscar(id)`
+- Tres casos, devolviendo siempre un Mono y nunca usando `throw`:
+  1. Modo `FALLO_INC_002` e id igual a `INC-002`: `Mono.error(new IllegalStateException("Consulta fallida: " + id))`.
+  2. El id existe en `DATOS`: `Mono.just(incidencia)`.
+  3. El id no existe: `Mono.error(new NoSuchElementException(...))`.
+- **Por qué `Mono.error` y no `throw`:** así el error viaja como señal `onError` dentro del flujo y le llega al consumidor; con `throw` la excepción saldría fuera de la canalización.
+
+### 2026-12-06 20:00 - Paso 4.3: ¿por qué `buscar(id)` va dentro de `flatMap` y no antes de `Mono.delay`?
+Si llamara a `buscar(id)` antes de `Mono.delay`, la búsqueda se haría en el momento de llamar a `consultar(id)`, sin esperar los 200 ms y aunque nadie se suscribiera; en el modo de fallo el error se crearía antes de la demora. Dentro de `flatMap`, `buscar(id)` se ejecuta recién cuando `Mono.delay` emite su aviso, es decir, 200 ms después de la suscripción. Además, `Mono.just(DATOS.get(id))` evalúa su argumento de inmediato y falla si el valor es `null`.
+- **Código:** `Mono.delay(DEMORA).flatMap(tick -> buscar(id)).doOnSubscribe(s -> traza.registrar("INICIO_CONSULTA", id))`.
+
+### 2026-12-06 20:05 - Punto de control 4: predicción antes de ejecutar el main temporal
+- Sin suscribirse, la traza tendrá 0 líneas porque el Mono es perezoso.
+- Al suscribirse, `INICIO_CONSULTA` y `MAIN_LIBRE` saldrán en el hilo del main con t cercano a 0 ms, porque `subscribe` no espera la demora.
+- Unos 200 ms después llegará `RECIBIDO INC-001 - ABIERTA` (modo NORMAL) o `ERROR IllegalStateException: Consulta fallida: INC-002` (modo FALLO), en un hilo `parallel-N`.
+
+### 2026-12-06 20:10 - Resultado del main temporal (`PruebaFase4`)
+```
+[NORMAL] líneas de traza sin suscribirse: 0
+escenario=NORMAL | evento=INICIO_CONSULTA | id=INC-001 | t= 100 ms | hilo=ec.edu.espe.pa.reactivo.PruebaFase4.main()
+escenario=NORMAL | evento=MAIN_LIBRE | id=- | t= 103 ms | hilo=ec.edu.espe.pa.reactivo.PruebaFase4.main()
+escenario=NORMAL | evento=RECIBIDO | id=INC-001 | t= 319 ms | hilo=parallel-1 | detalle=INC-001 - ABIERTA
+[FALLO] líneas de traza sin suscribirse: 0
+escenario=FALLO | evento=INICIO_CONSULTA | id=INC-002 | t=   0 ms | hilo=ec.edu.espe.pa.reactivo.PruebaFase4.main()
+escenario=FALLO | evento=MAIN_LIBRE | id=- | t=   1 ms | hilo=ec.edu.espe.pa.reactivo.PruebaFase4.main()
+escenario=FALLO | evento=ERROR | id=INC-002 | t= 211 ms | hilo=parallel-2 | detalle=IllegalStateException: Consulta fallida: INC-002
+```
+- **Comparación:** se cumplió casi todo. Sin suscribirse no hubo ninguna línea; `INICIO_CONSULTA` y `MAIN_LIBRE` salieron en el hilo del main; el resultado y el error llegaron en `parallel-1` y `parallel-2`.
+- **Diferencia:** en el caso NORMAL `INICIO_CONSULTA` salió en t = 100 ms y no cerca de 0. La traza se creó antes de la primera suscripción y ese tiempo lo consumió la JVM cargando por primera vez las clases de Reactor y arrancando `Schedulers.parallel()`. Lo importante es la diferencia: el dato llegó 219 ms después del inicio de la consulta (319 − 100), así que la demora de 200 ms se contó desde la suscripción. En el caso FALLO, con todo ya cargado, los tiempos fueron 0, 1 y 211 ms, como esperaba.
+- `MAIN_LIBRE` aparece justo después de `INICIO_CONSULTA` (3 ms y 1 ms después) y mucho antes del resultado: `subscribe` no bloqueó a main mientras corría la demora.
+- Eliminé la clase temporal `PruebaFase4.java`.
+
+### 2026-12-06 20:11 - Cierre de la fase
+- **Commit:** `fase4: consulta simulada con Mono.delay`.
