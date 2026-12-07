@@ -1,4 +1,4 @@
-﻿Mono definido; todavÝa no hay suscripci¾n
+﻿Mono definido; todavía no hay suscripción
 onSubscribe en ec.edu.espe.pa.reactivo.Demostracion.main()
 main sigue libre mientras corre la demora
 onNext 10
