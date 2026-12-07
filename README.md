@@ -69,3 +69,30 @@ Tiempos obtenidos (modo NORMAL, `evidencias/fase5-concatmap.txt` y `evidencias/f
 Con `concatMap` las consultas avanzan de ~200 en ~200 ms y el orden es INC-001, INC-002, INC-003. Con `flatMap` las tres empiezan juntas, todo termina en unos 220 ms y en esta ejecución el orden salió INC-003, INC-001, INC-002.
 
 **Qué prueba detecta la diferencia:** la prueba de éxito `exitoEmiteLasTresLineasEnOrdenYCompleta` (Fase 7). Con tiempo virtual exige `expectNoEvent(199 ms)` entre cada dato: con `flatMap` INC-002 e INC-003 llegarían a los 200 ms junto con INC-001, así que el `expectNoEvent` falla. También falla la prueba de cancelación, porque con `flatMap` aparece `INICIO_CONSULTA` de INC-002 antes de que llegue la primera línea.
+
+### 3. ¿En qué se distinguen la cancelación y la finalización normal?
+
+| | Finalización normal (`traza-exito.txt`) | Cancelación (`traza-cancelacion.txt`) |
+|---|---|---|
+| Quién la provoca | La fuente: ya no hay más datos | El consumidor: ya no quiere más datos |
+| Señal | `onComplete` | `cancel` |
+| Sentido | Baja de la fuente al consumidor | Sube del consumidor a la fuente |
+| Eventos en la traza | `FINALIZACION` (doOnComplete) y luego `CONSUMIDOR_COMPLETA` (hookOnComplete), en 761 ms, después de los tres datos | `CONSUMIDOR_RECIBE` de INC-001, luego `CANCELACION` (doOnCancel, 302 ms) y `CONSUMIDOR_CANCELA` (hookOnCancel, 303 ms) |
+| Datos recibidos | Los tres | Solo INC-001 |
+
+En la finalización normal la señal baja: primero la ve `doOnComplete` dentro de `resumenes()` y después el consumidor. En la cancelación la señal sube: el consumidor llama a `cancel()` en `hookOnNext`, la cancelación viaja hacia la fuente y la ve `doOnCancel`, que está aguas arriba; recién después se ejecuta `hookOnCancel`. Por eso `CANCELACION` aparece antes que `CONSUMIDOR_CANCELA`.
+
+Después de cancelar no hay `onComplete` porque la cancelación no es una forma de terminar de la fuente: la fuente deja de trabajar porque nadie quiere más datos, y ya no envía ninguna señal terminal (ni `onComplete` ni `onError`). Además, `concatMap` no se suscribe a la consulta de INC-002, por eso no aparece su `INICIO_CONSULTA`, y durante los 600 ms de observación (`FIN_OBSERVACION` en 907 ms) no llegó nada más.
+
+### 4. ¿Qué indican los tiempos y los hilos de las trazas? ¿Por qué un cambio de hilo no demuestra por sí solo que una espera es no bloqueante, y qué evidencia sí lo respalda?
+
+**Tiempos:** en la traza de éxito los datos llegan en 346, 554 y 760 ms, es decir, cada ~200 ms, y cada `INICIO_CONSULTA` aparece justo después del dato anterior. Eso muestra la demora de 200 ms por consulta y que `concatMap` las ejecuta una tras otra (unos 640 ms en total). Los primeros ~80–120 ms de cada traza son la carga inicial de Reactor en la JVM, no parte de la demora.
+
+**Hilos:** `SUSCRIPCION`, el primer `INICIO_CONSULTA` y `MAIN_LIBRE` ocurren en el hilo del `main` (`ec.edu.espe.pa.reactivo.App.main()`, el nombre que le da `exec:java`). Todo lo que pasa después de una demora llega en un hilo `parallel-N`, porque `Mono.delay` usa `Schedulers.parallel()`. Cada consulta siguiente se inicia en el mismo hilo que entregó el dato anterior.
+
+**Por qué el cambio de hilo no basta:** que una señal llegue en otro hilo solo dice dónde se ejecutó, no si alguien quedó detenido esperando. Si `consultar` usara `Thread.sleep(200)` dentro de un `subscribeOn(Schedulers.parallel())`, también veríamos `parallel-N` en la traza, pero ese hilo estaría bloqueado durante la espera.
+
+**Evidencia de que no hay bloqueo en este proyecto:**
+- `MAIN_LIBRE` aparece apenas 3–4 ms después de la suscripción (124 ms en éxito), antes de cualquier dato: `subscribe` devolvió el control a `main` de inmediato.
+- En la canalización no hay `Thread.sleep()`, `block()`, `blockFirst()` ni `blockLast()`; la demora se hace solo con `Mono.delay`, que programa un aviso y libera el hilo. Las únicas esperas (`CountDownLatch.await` y la ventana de 600 ms de la cancelación) están en `App`, en el borde del programa y fuera de la canalización.
+- En las pruebas con tiempo virtual (Fase 7), 600 ms de demoras se verifican sin esperarlos realmente, algo imposible si la espera dependiera de un hilo dormido.

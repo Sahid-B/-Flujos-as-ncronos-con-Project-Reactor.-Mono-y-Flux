@@ -1,0 +1,15 @@
+escenario=ERROR | evento=SUSCRIPCION | id=- | t=  81 ms | hilo=ec.edu.espe.pa.reactivo.App.main()
+escenario=ERROR | evento=INICIO_CONSULTA | id=INC-001 | t=  89 ms | hilo=ec.edu.espe.pa.reactivo.App.main()
+escenario=ERROR | evento=MAIN_LIBRE | id=- | t=  92 ms | hilo=ec.edu.espe.pa.reactivo.App.main()
+escenario=ERROR | evento=DATO_EMITIDO | id=INC-001 | t= 312 ms | hilo=parallel-1 | detalle=INC-001 - ABIERTA
+escenario=ERROR | evento=CONSUMIDOR_RECIBE | id=INC-001 | t= 313 ms | hilo=parallel-1 | detalle=INC-001 - ABIERTA
+escenario=ERROR | evento=INICIO_CONSULTA | id=INC-002 | t= 313 ms | hilo=parallel-1
+escenario=ERROR | evento=ERROR | id=- | t= 532 ms | hilo=parallel-2 | detalle=IllegalStateException: Consulta fallida: INC-002
+escenario=ERROR | evento=CONSUMIDOR_ERROR | id=- | t= 532 ms | hilo=parallel-2 | detalle=Consulta fallida: INC-002
+
+# --- Líneas clave del escenario ERROR ---
+# 1) CONSUMIDOR_RECIBE INC-001 (313 ms): la primera consulta llega bien antes del fallo.
+# 2) ERROR y CONSUMIDOR_ERROR (532 ms, parallel-2): INC-002 falla después de su demora de 200 ms con
+#    IllegalStateException "Consulta fallida: INC-002"; el error viaja hasta el consumidor como señal onError.
+# 3) No hay ninguna línea de INC-003 ni FINALIZACION: onError es una señal terminal, el flujo se detiene
+#    y concatMap nunca se suscribe a la consulta de INC-003.

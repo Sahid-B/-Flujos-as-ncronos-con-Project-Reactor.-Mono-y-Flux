@@ -209,3 +209,43 @@ escenario=NORMAL | evento=FINALIZACION | id=- | t= 315 ms | hilo=parallel-3
 - Con concatMap cada `INICIO_CONSULTA` aparece después del `DATO_EMITIDO` anterior y los tiempos crecen de ~200 en ~200 ms. Guardé las dos salidas en la bitácora (y en `evidencias/fase5-concatmap.txt` y `evidencias/fase5-flatmap.txt`).
 - Respondí en el README la pregunta de análisis 2.
 - **Commit:** `fase5: flujo de resúmenes con concatMap`.
+
+## Fase 6. Ejecución de los tres escenarios con trazas
+
+### 2026-12-06 20:50 - Pasos 6.1 a 6.3: clase App
+- **Qué hice:** creé `App`, que recibe el escenario como argumento, arma el flujo y se suscribe con un `BaseSubscriber`.
+  - **6.1:** en el `switch` agregué `ERROR` (modo `FALLO_INC_002`) y `CANCELACION` (modo `NORMAL`, cancelando tras la primera línea).
+  - **6.2:** `hookOnComplete` registra `CONSUMIDOR_COMPLETA` y `hookOnError` registra `CONSUMIDOR_ERROR` con el mensaje de la excepción.
+  - **6.3:** en `hookOnNext`, si `cancelarTrasPrimera` es verdadero, llamo a `cancel()`; `hookOnCancel` registra `CONSUMIDOR_CANCELA`.
+  - `hookFinally` libera el `CountDownLatch` al completar, al fallar o al cancelar. `main` espera con tiempo máximo de 5 s, en el borde del programa y fuera de la canalización.
+- **Por qué main espera:** los hilos `parallel-N` son hilos demonio; si `main` terminara enseguida, la JVM se cerraría antes de que lleguen las señales.
+
+### 2026-12-06 20:52 - Predicción de los escenarios
+- **EXITO:** igual que la traza de referencia: SUSCRIPCION, INICIO INC-001 y MAIN_LIBRE en main; luego, cada ~200 ms, DATO_EMITIDO y CONSUMIDOR_RECIBE de cada incidencia seguidos del INICIO de la siguiente; al final FINALIZACION y CONSUMIDOR_COMPLETA.
+- **ERROR – líneas que espero:** DATO_EMITIDO y CONSUMIDOR_RECIBE de INC-001, INICIO_CONSULTA de INC-002 y, unos 200 ms después, ERROR y CONSUMIDOR_ERROR con "Consulta fallida: INC-002".
+- **ERROR – líneas que NO deberían aparecer:** nada de INC-003 (ni INICIO ni DATO), ni FINALIZACION ni CONSUMIDOR_COMPLETA.
+- **CANCELACION – líneas que espero:** DATO_EMITIDO y CONSUMIDOR_RECIBE de INC-001, CANCELACION, CONSUMIDOR_CANCELA y FIN_OBSERVACION unos 600 ms después.
+- **CANCELACION – líneas que NO deberían aparecer:** INICIO_CONSULTA de INC-002, cualquier dato de INC-002 o INC-003, FINALIZACION ni CONSUMIDOR_COMPLETA.
+
+### 2026-12-06 20:54 - Ejecución de EXITO (`evidencias/traza-exito.txt`)
+- Comando: `mvn -q compile exec:java "-Dexec.args=EXITO" | Tee-Object evidencias/traza-exito.txt`
+- **Resultado:** tiene la forma de la referencia. INICIO de INC-002 en 347 ms (justo después de recibir INC-001 en 346–347 ms) e INC-003 en 555 ms (después de INC-002 en 554 ms); datos en 346, 554 y 760 ms; FINALIZACION y CONSUMIDOR_COMPLETA en 761 ms en `parallel-3`. MAIN_LIBRE en 124 ms, 3 ms después del primer inicio.
+- Los ~115 ms iniciales son otra vez la carga de Reactor en la JVM; las diferencias entre eventos son las que muestran las demoras de 200 ms.
+
+### 2026-12-06 20:55 - Ejecución de ERROR (`evidencias/traza-error.txt`)
+- Comando: `mvn -q compile exec:java "-Dexec.args=ERROR" | Tee-Object evidencias/traza-error.txt`
+- **Resultado:** se cumplió la predicción. Llegó INC-001 (313 ms), empezó INC-002 (313 ms) y 219 ms después aparecieron ERROR (`IllegalStateException: Consulta fallida: INC-002`) y CONSUMIDOR_ERROR (`Consulta fallida: INC-002`) en `parallel-2`. No hay ninguna línea de INC-003 ni FINALIZACION: después de `onError` no se emiten más datos.
+
+### 2026-12-06 20:56 - Ejecución de CANCELACION (`evidencias/traza-cancelacion.txt`)
+- Comando: `mvn -q compile exec:java "-Dexec.args=CANCELACION" | Tee-Object evidencias/traza-cancelacion.txt`
+- **Resultado:** se cumplió la predicción. Solo llegó INC-001 (CONSUMIDOR_RECIBE en 302 ms), luego CANCELACION (302 ms) y CONSUMIDOR_CANCELA (303 ms), todo en `parallel-1`. FIN_OBSERVACION salió en 907 ms (unos 600 ms después) y en esa ventana no llegó nada más.
+
+### 2026-12-06 20:57 - Preguntas de la guía
+- **¿Por qué en la cancelación no aparecen INICIO_CONSULTA de INC-002 ni FINALIZACION?** El consumidor llama a `cancel()` dentro de `hookOnNext`, mientras todavía se está entregando INC-001. Cuando la consulta de INC-001 termina, `concatMap` ya está cancelado y no se suscribe a la siguiente consulta, así que INC-002 nunca empieza. Tampoco hay FINALIZACION porque la cancelación no es una finalización: la fuente no llega a emitir `onComplete`; el flujo se detuvo por decisión del consumidor.
+- **¿Por qué CANCELACION se registra antes que CONSUMIDOR_CANCELA?** `cancel()` del `BaseSubscriber` primero cancela la suscripción hacia arriba: la señal sube por la cadena y la ve el `doOnCancel` de `resumenes()` (CANCELACION). Recién después se ejecuta `hookOnCancel` del consumidor (CONSUMIDOR_CANCELA) y luego `hookFinally`.
+- En la traza de error, ERROR sale antes que CONSUMIDOR_ERROR por la misma razón de posición: `doOnError` está aguas arriba del consumidor y ve la señal primero cuando baja.
+
+### 2026-12-06 20:58 - Punto de control 6
+- Tengo en `evidencias` las tres trazas generadas por mi programa, con un comentario al final de cada una que marca las líneas clave. Las convertí a UTF-8 porque `Tee-Object` las guardó en UTF-16.
+- Respondí en el README las preguntas de análisis 3 y 4.
+- **Commit:** `fase6: escenarios con trazas`.
