@@ -1,0 +1,9 @@
+escenario=NORMAL | evento=SUSCRIPCION | id=- | t=  82 ms | hilo=ec.edu.espe.pa.reactivo.PruebaFase5.main()
+escenario=NORMAL | evento=INICIO_CONSULTA | id=INC-001 | t=  88 ms | hilo=ec.edu.espe.pa.reactivo.PruebaFase5.main()
+escenario=NORMAL | evento=INICIO_CONSULTA | id=INC-002 | t=  92 ms | hilo=ec.edu.espe.pa.reactivo.PruebaFase5.main()
+escenario=NORMAL | evento=INICIO_CONSULTA | id=INC-003 | t=  92 ms | hilo=ec.edu.espe.pa.reactivo.PruebaFase5.main()
+escenario=NORMAL | evento=MAIN_LIBRE | id=- | t=  92 ms | hilo=ec.edu.espe.pa.reactivo.PruebaFase5.main()
+escenario=NORMAL | evento=DATO_EMITIDO | id=INC-003 | t= 314 ms | hilo=parallel-3 | detalle=INC-003 - CERRADA
+escenario=NORMAL | evento=DATO_EMITIDO | id=INC-001 | t= 314 ms | hilo=parallel-3 | detalle=INC-001 - ABIERTA
+escenario=NORMAL | evento=DATO_EMITIDO | id=INC-002 | t= 315 ms | hilo=parallel-3 | detalle=INC-002 - EN_PROCESO
+escenario=NORMAL | evento=FINALIZACION | id=- | t= 315 ms | hilo=parallel-3

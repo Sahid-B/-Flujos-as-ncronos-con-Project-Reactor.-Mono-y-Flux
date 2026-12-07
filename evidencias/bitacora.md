@@ -150,3 +150,62 @@ escenario=FALLO | evento=ERROR | id=INC-002 | t= 211 ms | hilo=parallel-2 | deta
 
 ### 2026-12-06 20:11 - Cierre de la fase
 - **Commit:** `fase4: consulta simulada con Mono.delay`.
+
+## Fase 5. Flujo de resúmenes con concatMap, map y trazas
+
+### 2026-12-06 20:22 - Paso 5.1: cadena base
+- **Qué hice:** creé `FlujoResumenes` con la lista `IDS` (INC-001, INC-002, INC-003). En `resumenes()` armé `Flux.fromIterable(IDS).concatMap(servicio::consultar).map(Incidencia::resumen)` y compilé. El método devuelve el Flux sin suscribirse: el consumidor decide cuándo suscribirse y cuándo cancelar.
+
+### 2026-12-06 20:25 - Paso 5.2: operadores de observación (predicción de cada uno)
+- `doOnSubscribe` → observa `onSubscribe`; registra `SUSCRIPCION` una sola vez, en el hilo que se suscribe (main), antes de cualquier dato.
+- `doOnNext` → observa cada `onNext`; registra `DATO_EMITIDO` con el id y la línea, cada vez que una consulta termina (en un hilo `parallel-N`).
+- `doOnComplete` → observa `onComplete`; registra `FINALIZACION` una vez, después del último dato, si no hubo error.
+- `doOnError` → observa `onError`; registra `ERROR` con el tipo y el mensaje. En modo NORMAL no debería aparecer.
+- `doOnCancel` → observa `cancel`, que viaja del consumidor a la fuente. En este experimento no debería aparecer porque nadie cancela.
+- Los coloqué al final de `resumenes()` para que queden aguas arriba del consumidor y puedan ver su cancelación.
+
+### 2026-12-06 20:30 - Paso 5.3: predicción del experimento del orden
+- **concatMap:** INICIO INC-001 al suscribirse; cada `INICIO_CONSULTA` siguiente justo después del `DATO_EMITIDO` anterior; datos a unos 200, 400 y 600 ms del inicio; orden INC-001, INC-002, INC-003.
+- **flatMap:** los tres `INICIO_CONSULTA` casi al mismo tiempo al suscribirse; los tres datos unos 200 ms después, en un orden que no está garantizado.
+
+### 2026-12-06 20:43 - Resultado con concatMap (`evidencias/fase5-concatmap.txt`)
+```
+escenario=NORMAL | evento=SUSCRIPCION | id=- | t=  88 ms | hilo=ec.edu.espe.pa.reactivo.PruebaFase5.main()
+escenario=NORMAL | evento=INICIO_CONSULTA | id=INC-001 | t=  92 ms | hilo=ec.edu.espe.pa.reactivo.PruebaFase5.main()
+escenario=NORMAL | evento=MAIN_LIBRE | id=- | t=  95 ms | hilo=ec.edu.espe.pa.reactivo.PruebaFase5.main()
+escenario=NORMAL | evento=DATO_EMITIDO | id=INC-001 | t= 307 ms | hilo=parallel-1 | detalle=INC-001 - ABIERTA
+escenario=NORMAL | evento=INICIO_CONSULTA | id=INC-002 | t= 308 ms | hilo=parallel-1
+escenario=NORMAL | evento=DATO_EMITIDO | id=INC-002 | t= 520 ms | hilo=parallel-2 | detalle=INC-002 - EN_PROCESO
+escenario=NORMAL | evento=INICIO_CONSULTA | id=INC-003 | t= 520 ms | hilo=parallel-2
+escenario=NORMAL | evento=DATO_EMITIDO | id=INC-003 | t= 722 ms | hilo=parallel-3 | detalle=INC-003 - CERRADA
+escenario=NORMAL | evento=FINALIZACION | id=- | t= 723 ms | hilo=parallel-3
+```
+- Se cumplió: cada `INICIO_CONSULTA` aparece justo después del `DATO_EMITIDO` anterior (307 → 308 ms, 520 → 520 ms), en el mismo hilo `parallel-N` que entregó el dato anterior. Los datos llegan cada ~200 ms (307, 520, 722) y en orden. Desde el primer inicio hasta la finalización pasan unos 630 ms (723 − 92): tres consultas de 200 ms una detrás de otra.
+- Los ~90 ms iniciales vuelven a ser la carga de Reactor en la JVM (como en la Fase 4); lo que importa son las diferencias.
+- No aparecieron `ERROR` ni `CANCELACION`, como esperaba.
+
+### 2026-12-06 20:44 - Problema con el experimento de flatMap
+- La primera ejecución "con flatMap" dio exactamente el mismo patrón que concatMap (INC-002 empezaba en 309 ms). El cambio no estaba guardado cuando ejecuté.
+- **Solución:** cambié la línea 24 a `.flatMap(servicio::consultar)`, verifiqué el archivo y volví a ejecutar.
+
+### 2026-12-06 20:46 - Resultado con flatMap (`evidencias/fase5-flatmap.txt`)
+```
+escenario=NORMAL | evento=SUSCRIPCION | id=- | t=  82 ms | hilo=ec.edu.espe.pa.reactivo.PruebaFase5.main()
+escenario=NORMAL | evento=INICIO_CONSULTA | id=INC-001 | t=  88 ms | hilo=ec.edu.espe.pa.reactivo.PruebaFase5.main()
+escenario=NORMAL | evento=INICIO_CONSULTA | id=INC-002 | t=  92 ms | hilo=ec.edu.espe.pa.reactivo.PruebaFase5.main()
+escenario=NORMAL | evento=INICIO_CONSULTA | id=INC-003 | t=  92 ms | hilo=ec.edu.espe.pa.reactivo.PruebaFase5.main()
+escenario=NORMAL | evento=MAIN_LIBRE | id=- | t=  92 ms | hilo=ec.edu.espe.pa.reactivo.PruebaFase5.main()
+escenario=NORMAL | evento=DATO_EMITIDO | id=INC-003 | t= 314 ms | hilo=parallel-3 | detalle=INC-003 - CERRADA
+escenario=NORMAL | evento=DATO_EMITIDO | id=INC-001 | t= 314 ms | hilo=parallel-3 | detalle=INC-001 - ABIERTA
+escenario=NORMAL | evento=DATO_EMITIDO | id=INC-002 | t= 315 ms | hilo=parallel-3 | detalle=INC-002 - EN_PROCESO
+escenario=NORMAL | evento=FINALIZACION | id=- | t= 315 ms | hilo=parallel-3
+```
+- Se cumplió la predicción: con flatMap las tres consultas empezaron casi a la vez (88–92 ms, todas en el hilo del main) y los tres datos llegaron juntos unos 220 ms después. El flujo terminó en 315 ms en lugar de 723 ms.
+- **El orden se rompió:** llegó primero INC-003, luego INC-001 y luego INC-002. flatMap entrega cada dato cuando su consulta termina, y como las tres terminan casi al mismo tiempo, el orden depende de qué temporizador se procesa primero.
+- Los tres datos salen en `parallel-3`: flatMap no deja que dos hilos emitan a la vez hacia abajo; el hilo que entra último encuentra los otros resultados en cola y los entrega todos.
+- Al terminar volví a poner `.concatMap(servicio::consultar)` en la línea 24 y eliminé la clase temporal `PruebaFase5.java`.
+
+### 2026-12-06 20:47 - Punto de control 5
+- Con concatMap cada `INICIO_CONSULTA` aparece después del `DATO_EMITIDO` anterior y los tiempos crecen de ~200 en ~200 ms. Guardé las dos salidas en la bitácora (y en `evidencias/fase5-concatmap.txt` y `evidencias/fase5-flatmap.txt`).
+- Respondí en el README la pregunta de análisis 2.
+- **Commit:** `fase5: flujo de resúmenes con concatMap`.
