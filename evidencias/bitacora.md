@@ -26,7 +26,7 @@
   - **Solución:** entré al proyecto con `cd lab22-reactor-bosquez`.
 - **Qué ocurrió (2):** `mvn dependency:tree -Dincludes=io.projectreactor` falló con `Unknown lifecycle phase ".projectreactor"`. PowerShell separa el argumento en el punto.
   - **Solución:** escribir el argumento entre comillas: `mvn dependency:tree "-Dincludes=io.projectreactor"`.
-- **Resultado esperado del árbol:** `reactor-core:jar:3.8.9:compile` y `reactor-test:jar:3.8.9:test` (predicción 2).
+- **Resultado del árbol** (ejecutado con comillas, 20:14): `io.projectreactor:reactor-core:jar:3.8.9:compile` y `io.projectreactor:reactor-test:jar:3.8.9:test`, BUILD SUCCESS. La predicción 2 se cumplió: el BOM 2025.0.9 fija Reactor en la versión 3.8.9.
 - **Resultado de `mvn test`:** `Tests run: 1, Failures: 0, Errors: 0, Skipped: 0` y BUILD SUCCESS. La predicción 3 se cumplió.
 - **Versiones obtenidas:** Java 21.0.13.1 (Temurin), Maven 3.9.11, Reactor 3.8.9 (BOM 2025.0.9), JUnit 5.11.4.
 - **Commit:** `fase1: proyecto Maven con Reactor y prueba de humo`.
@@ -81,6 +81,7 @@ Un Mono es perezoso: la declaración con `Mono.delay(...).map(...).doOnSubscribe
 ### 2026-12-06 19:31 - Punto de control 2
 - `evidencias/demostracion.txt` guardado.
 - **Commit:** `fase2: demostración de señales`.
+- Respondí en el README la pregunta de análisis 1.
 
 ## Fase 3. Modelo de dominio y registro de trazas
 
