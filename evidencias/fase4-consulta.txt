@@ -1,0 +1,10 @@
+# Salida del main temporal PruebaFase4 (Fase 4, punto de control 4)
+# mvn -q compile exec:java "-Dexec.mainClass=ec.edu.espe.pa.reactivo.PruebaFase4"
+[NORMAL] líneas de traza sin suscribirse: 0
+escenario=NORMAL | evento=INICIO_CONSULTA | id=INC-001 | t= 100 ms | hilo=ec.edu.espe.pa.reactivo.PruebaFase4.main()
+escenario=NORMAL | evento=MAIN_LIBRE | id=- | t= 103 ms | hilo=ec.edu.espe.pa.reactivo.PruebaFase4.main()
+escenario=NORMAL | evento=RECIBIDO | id=INC-001 | t= 319 ms | hilo=parallel-1 | detalle=INC-001 - ABIERTA
+[FALLO] líneas de traza sin suscribirse: 0
+escenario=FALLO | evento=INICIO_CONSULTA | id=INC-002 | t=   0 ms | hilo=ec.edu.espe.pa.reactivo.PruebaFase4.main()
+escenario=FALLO | evento=MAIN_LIBRE | id=- | t=   1 ms | hilo=ec.edu.espe.pa.reactivo.PruebaFase4.main()
+escenario=FALLO | evento=ERROR | id=INC-002 | t= 211 ms | hilo=parallel-2 | detalle=IllegalStateException: Consulta fallida: INC-002

@@ -295,3 +295,20 @@ escenario=NORMAL | evento=FINALIZACION | id=- | t= 315 ms | hilo=parallel-3
 - `mvn test | Tee-Object evidencias/mvn-test.txt` → `Tests run: 7, Failures: 0, Errors: 0, Skipped: 0`, BUILD SUCCESS (1 en `ReactorDisponibleTest`, 3 en `ServicioIncidenciasTest` y 3 en `FlujoResumenesTest`). Convertí `mvn-test.txt` a UTF-8.
 - Ninguna clase usa `Thread.sleep()`, `block()` ni `blockLast()` dentro de la canalización; la única espera real es la de `App`, fuera del flujo.
 - **Commit:** `fase7: pruebas con StepVerifier`.
+
+## Fase 8. Organización de evidencias y entrega
+
+### 2026-12-07 15:30 - Evidencias
+- Copié las 35 capturas a `evidencias/capturas/`, numeradas igual que en el informe (`fig01` a `fig35`).
+- Guardé en archivos las salidas de los main temporales que solo estaban en la bitácora: `fase3-modelo-traza.txt` y `fase4-consulta.txt` (las de la Demostración y la Fase 5 ya estaban).
+- Agregué `git-log.txt` con el historial de commits y `estructura-proyecto.txt` con la estructura del proyecto.
+- Revisé la lista de evidencias obligatorias (a–j) de la guía; en el README hay una tabla que indica dónde está cada una.
+
+### 2026-12-07 15:35 - README final
+- Completé el README con todas las secciones que pide la guía: datos generales, requisitos y comandos, bitácora resumida, descripción de la solución, trazas, pruebas (con rupturas y mutación), evidencias, historial de commits, preguntas de análisis (1–4) y de evaluación (6), análisis, reflexión personal, conclusiones, recomendaciones y registro de uso de IA.
+- Pendiente: la URL del repositorio y revisar con mis palabras la reflexión personal y el registro de IA.
+
+### 2026-12-07 15:40 - ZIP para Moodle
+- Generé `LAB22_Bosquez_Sahid.zip` con la carpeta `lab22-reactor-bosquez/` que contiene `pom.xml`, `src/`, `evidencias/`, `README.md` y `.gitignore`, sin `target/`.
+- **Verificación antes de subir:** descomprimir el ZIP en una carpeta nueva y ejecutar `mvn test` desde ahí (debe dar `Tests run: 7, Failures: 0`).
+- **Commit:** `fase8: evidencias, README final y entrega`.

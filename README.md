@@ -106,6 +106,41 @@ Con la demora en 100 ms, las pruebas de `FlujoResumenesTest` siguieron pasando p
 
 **Mutación manual (paso 7.6, concatMap → flatMap):** `Tests run: 7, Failures: 3`. Fallaron `exitoEmite...` (*Unexpected completion during a no-event expectation*), `cancelacion...` (*No debe iniciarse la consulta de INC-002*) y también `errorEnInc002...` (*Unexpected error during a no-event expectation*), porque con flatMap INC-002 empieza en t = 0 y falla a los 200 ms. Al restaurar concatMap vuelven a pasar las 7.
 
+## Evidencias
+
+Todas están en la carpeta `evidencias/`. Las capturas (`evidencias/capturas/figNN_*.png`) muestran la terminal o el IDE con el proyecto `lab22-reactor-bosquez`.
+
+| Evidencia obligatoria | Dónde está |
+|---|---|
+| a) `mvn -v`, árbol de dependencias de Reactor y estructura del proyecto | `capturas/fig03_mvn_v.png`, `capturas/fig04_Arbol_de_dependencias.png`, `capturas/fig01_*.png`, `estructura-proyecto.txt` |
+| b) `ServicioIncidencias` con la demora de 200 ms y el modo `FALLO_INC_002` | `src/main/.../servicio/ServicioIncidencias.java`, `capturas/fig17_*.png`, `fase4-consulta.txt` |
+| c) `FlujoResumenes` con `concatMap`, `map` y los cinco `doOn*` | `src/main/.../flujo/FlujoResumenes.java`, `capturas/fig20_*.png` |
+| d) Las tres trazas | `traza-exito.txt`, `traza-error.txt`, `traza-cancelacion.txt` (con las líneas clave marcadas al final) |
+| e) Resultado de `mvn test` | `mvn-test.txt`, `capturas/fig35_Ejecucion_final.png` |
+| f) Pruebas que fallan durante la mutación manual | `capturas/fig34_Mutacion_con_flatMap.png` (y rupturas del paso 7.5 en `fig31`–`fig33`) |
+| g) README con el análisis y los comandos | Este archivo |
+| h) Historial de commits | `git-log.txt` (ver también la sección siguiente) |
+| i) Salida de la Demostración y de los main temporales | `demostracion.txt`, `fase3-modelo-traza.txt`, `fase4-consulta.txt`, `fase5-concatmap.txt`, `fase5-flatmap.txt` |
+| j) Bitácora de desarrollo | `bitacora.md` |
+| Informe con todas las capturas por fase | `Informe_LAB22_Bosquez_Sahid.docx` |
+
+## Historial de commits
+
+```
+55f3560 fase7: pruebas con StepVerifier
+7b096ab fase6: escenarios con trazas
+872ef31 fase5: flujo de resúmenes con concatMap
+adb33da fase2: README con pregunta de análisis 1 y árbol de dependencias
+26a6051 fase4: consulta simulada con Mono.delay
+813aae9 fase3: modelo y traza
+fffbc30 fase3: modelo y traza
+aac6759 fase2: bitácora, evidencias y limpieza de PruebaTake
+b73a3e7 fase2: demostración de señales
+a4290fe fase1: proyecto Maven con Reactor y prueba de humo
+```
+
+Hay al menos un commit por fase. El commit `adb33da` (README de la Fase 2) se hizo después del de la Fase 4 porque el README se creó más tarde; el segundo commit de la Fase 3 agregó la bitácora. La Fase 8 se cierra con el commit `fase8: evidencias, README final y entrega`.
+
 ## Preguntas de análisis
 
 ### 1. ¿Por qué definir un Mono o un Flux no ejecuta su código? ¿En qué momento y en qué hilo ocurre cada señal?
@@ -223,7 +258,13 @@ El flujo debe construirse dentro del proveedor porque `withVirtualTime` reemplaz
 
 ## Reflexión personal
 
-_(Escribir con tus propias palabras: qué paso te costó más, qué error te enseñó más y qué harías distinto la próxima vez.)_
+> _Borrador: revisar y reescribir con mis propias palabras antes de entregar._
+
+Lo que más me costó fue preparar el entorno en la Fase 1: Maven no estaba instalado y, cuando lo instalé, usaba Java 25 en lugar de Java 21, así que tuve que instalar el JDK 21 y configurar `JAVA_HOME`. También me confundió que PowerShell cortara los argumentos `-D` en el punto si no van entre comillas.
+
+El error que más me enseñó fue el de la Fase 5: ejecuté el experimento "con flatMap" sin haber guardado el cambio y obtuve la misma salida que con concatMap. Al comparar los tiempos me di cuenta de que algo no cuadraba, y eso me hizo entender de verdad la diferencia: con flatMap las tres consultas empiezan juntas y el orden se pierde. Algo parecido pasó con `take(3)`, que sí canceló aunque la guía decía que no.
+
+La próxima vez escribiría las predicciones en la bitácora justo antes de cada ejecución, tomaría las capturas en pantalla completa desde el principio y revisaría que el archivo esté guardado antes de ejecutar un experimento.
 
 ## Conclusiones
 
@@ -242,3 +283,16 @@ _(Escribir con tus propias palabras: qué paso te costó más, qué error te ens
 - Ubicar los `doOn*` a propósito y, en las pruebas, comprobar los efectos internos (como la traza) además de lo que ve la sonda.
 - Probar siempre con tiempo virtual y un tiempo máximo de verificación, y romper el código a propósito para confirmar que las pruebas fallan cuando deben.
 - En PowerShell, escribir entre comillas los argumentos `-D...` de Maven.
+
+## Registro de uso de inteligencia artificial
+
+Se usaron dos herramientas: **Claude** (asistente de chat, para entender la guía, revisar el código, explicar errores y redactar la documentación) y el **agente de Antigravity** (para crear las clases a partir de prompts que indicaban la estructura de la guía).
+
+| Aspecto | Detalle |
+|---|---|
+| Objetivo | Entender cada fase, revisar que el código cumpliera la guía, resolver errores del entorno (Maven, JDK, PowerShell) y organizar la bitácora, el README y el informe. |
+| Prompts relevantes | "revisa si la fase 2 está de manera correcta"; "dame el prompt para la fase 4"; "el prompt sí cumple con lo de aquí" (comparando con la guía); a Antigravity: "Crea ServicioIncidencias con buscar(id) en tres casos, sin usar throw…" |
+| Sugerencias aplicadas | Comandos para instalar Maven 3.9.11 y el JDK 21 y configurar `JAVA_HOME`; usar comillas en los `-D` de PowerShell; cambiar el pom a `<mainClass>${exec.mainClass}</mainClass>` para que `-Dexec.mainClass` funcione; agregar a la prueba de cancelación la comprobación de `CANCELACION` en la traza. |
+| Cómo se verificó | Cada cambio se comprobó ejecutándolo: `mvn -v` mostró Java 21; `exec:java` ejecutó `Demostracion`; las trazas de las fases 4 a 6 mostraron los tiempos e hilos esperados; `mvn test` pasó con 7 pruebas; en el paso 7.5, al quitar `doOnCancel`, la prueba de cancelación falló solo gracias a la comprobación agregada. |
+| Cambios hechos por mí | Ejecuté todos los comandos y experimentos, tomé las capturas, hice los cambios de `concatMap` a `flatMap`, revisé las salidas, escribí las predicciones y realicé los commits de cada fase. _(Completar con lo que yo escribí o modifiqué en el código.)_ |
+| Limitaciones y sugerencias descartadas | La guía indicaba que con `take(3)` "no se cancela nada", pero la ejecución mostró `cancelación observada`: se registró el resultado real en lugar de la predicción. La primera salida "con flatMap" no se usó porque el cambio no estaba guardado y era igual a la de concatMap. Se descartó confiar solo en `PublisherProbe.assertWasCancelled()`, porque la sonda está fuera de `resumenes()` y no detecta si falta `doOnCancel`. La IA no podía ejecutar Maven en mi computadora, así que todas las pruebas y trazas son de mis ejecuciones. |

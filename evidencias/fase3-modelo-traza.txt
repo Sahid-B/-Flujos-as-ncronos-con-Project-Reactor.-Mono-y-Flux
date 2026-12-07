@@ -1,0 +1,7 @@
+# Salida del main temporal PruebaFase3 (Fase 3, paso 3.3)
+# mvn -q compile exec:java "-Dexec.mainClass=ec.edu.espe.pa.reactivo.PruebaFase3"
+INC-002 - EN_PROCESO
+No se pudo construir: El id es obligatorio
+No se pudo construir: El estado es obligatorio
+escenario=PRUEBA | evento=SUSCRIPCION | id=- | t=   0 ms | hilo=ec.edu.espe.pa.reactivo.PruebaFase3.main()
+escenario=PRUEBA | evento=DATO_EMITIDO | id=INC-001 | t=   1 ms | hilo=ec.edu.espe.pa.reactivo.PruebaFase3.main() | detalle=INC-001 - ABIERTA
