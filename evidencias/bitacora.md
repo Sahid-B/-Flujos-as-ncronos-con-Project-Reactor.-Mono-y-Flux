@@ -81,3 +81,31 @@ Un Mono es perezoso: la declaración con `Mono.delay(...).map(...).doOnSubscribe
 ### 2026-12-06 19:31 - Punto de control 2
 - `evidencias/demostracion.txt` guardado.
 - **Commit:** `fase2: demostración de señales`.
+
+## Fase 3. Modelo de dominio y registro de trazas
+
+### 2026-12-06 19:36 - Pasos 3.1 y 3.2: modelo y traza
+- **Qué hice:** creé el enum `EstadoIncidencia` (ABIERTA, EN_PROCESO, CERRADA) y el record `Incidencia`. En el constructor compacto validé con `Objects.requireNonNull` que ni el `id` ni el `estado` sean nulos, y `resumen()` devuelve `id + " - " + estado`.
+- Creé la clase `Traza`. En `registrar` calculo el tiempo relativo con `reloj.now(TimeUnit.MILLISECONDS) - inicio`, tomo el nombre del hilo con `Thread.currentThread().getName()`, armo la línea con `String.formatted` (`t=%4d ms` para que los tiempos queden alineados), escribo un guion si el id es `null`, agrego `| detalle=...` cuando hay detalle, y guardo la línea en una `CopyOnWriteArrayList` antes de imprimirla.
+- **Por qué el reloj es un Scheduler y no `System.currentTimeMillis()`:** en las pruebas con tiempo virtual, `thenAwait` adelanta el reloj de Reactor y no el reloj real; si midiera con el reloj real los tiempos de la traza no tendrían sentido en las pruebas.
+- **Por qué `CopyOnWriteArrayList`:** las señales llegan desde varios hilos (`main` y `parallel-N`); con un `ArrayList` se podrían perder líneas o aparecer `ConcurrentModificationException`.
+
+### 2026-12-06 19:45 - Paso 3.3: predicción antes de ejecutar el main temporal
+- `resumen()` de INC-002 imprimirá `INC-002 - EN_PROCESO`.
+- Las dos incidencias con id o estado nulo no se podrán construir y mostrarán los mensajes "El id es obligatorio" y "El estado es obligatorio".
+- Las dos líneas de traza tendrán las mismas columnas, con `t` cercano a 0 ms porque se registran seguidas, y el hilo será el del `main`, porque no hay ningún `Mono.delay` que cambie de hilo.
+
+### 2026-12-06 19:48 - Resultado del main temporal (`PruebaFase3`)
+```
+INC-002 - EN_PROCESO
+No se pudo construir: El id es obligatorio
+No se pudo construir: El estado es obligatorio
+escenario=PRUEBA | evento=SUSCRIPCION | id=- | t=   0 ms | hilo=ec.edu.espe.pa.reactivo.PruebaFase3.main()
+escenario=PRUEBA | evento=DATO_EMITIDO | id=INC-001 | t=   1 ms | hilo=ec.edu.espe.pa.reactivo.PruebaFase3.main() | detalle=INC-001 - ABIERTA
+```
+- **Comparación:** se cumplió la predicción. Las dos líneas tienen las mismas columnas (escenario, evento, id, t, hilo), `t` no disminuye (0 ms y luego 1 ms) y el id nulo aparece como guion. El hilo vuelve a llamarse con el nombre de la clase porque `exec:java` ejecuta el `main` en su propio hilo.
+- Eliminé la clase temporal `PruebaFase3.java`.
+
+### 2026-12-06 19:49 - Punto de control 3
+- `new Incidencia("INC-002", EstadoIncidencia.EN_PROCESO).resumen()` devuelve `INC-002 - EN_PROCESO`; una incidencia con id o estado nulo no se puede construir; la traza muestra columnas alineadas.
+- **Commit:** `fase3: modelo y traza`.
