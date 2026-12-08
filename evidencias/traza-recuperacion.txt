@@ -1,0 +1,22 @@
+escenario=RECUPERACION | evento=SUSCRIPCION | id=- | t=  88 ms | hilo=ec.edu.espe.pa.reactivo.App.main()
+escenario=RECUPERACION | evento=INICIO_CONSULTA | id=INC-001 | t=  93 ms | hilo=ec.edu.espe.pa.reactivo.App.main()
+escenario=RECUPERACION | evento=MAIN_LIBRE | id=- | t=  96 ms | hilo=ec.edu.espe.pa.reactivo.App.main()
+escenario=RECUPERACION | evento=DATO_EMITIDO | id=INC-001 | t= 316 ms | hilo=parallel-1 | detalle=INC-001 - ABIERTA
+escenario=RECUPERACION | evento=CONSUMIDOR_RECIBE | id=INC-001 | t= 317 ms | hilo=parallel-1 | detalle=INC-001 - ABIERTA
+escenario=RECUPERACION | evento=INICIO_CONSULTA | id=INC-002 | t= 319 ms | hilo=parallel-1
+escenario=RECUPERACION | evento=RECUPERACION | id=INC-002 | t= 528 ms | hilo=parallel-2 | detalle=Consulta fallida: INC-002
+escenario=RECUPERACION | evento=DATO_EMITIDO | id=INC-002 | t= 529 ms | hilo=parallel-2 | detalle=INC-002 - NO_DISPONIBLE
+escenario=RECUPERACION | evento=CONSUMIDOR_RECIBE | id=INC-002 | t= 530 ms | hilo=parallel-2 | detalle=INC-002 - NO_DISPONIBLE
+escenario=RECUPERACION | evento=INICIO_CONSULTA | id=INC-003 | t= 530 ms | hilo=parallel-2
+escenario=RECUPERACION | evento=DATO_EMITIDO | id=INC-003 | t= 741 ms | hilo=parallel-3 | detalle=INC-003 - CERRADA
+escenario=RECUPERACION | evento=CONSUMIDOR_RECIBE | id=INC-003 | t= 741 ms | hilo=parallel-3 | detalle=INC-003 - CERRADA
+escenario=RECUPERACION | evento=FINALIZACION | id=- | t= 741 ms | hilo=parallel-3
+escenario=RECUPERACION | evento=CONSUMIDOR_COMPLETA | id=- | t= 741 ms | hilo=parallel-3
+
+# --- Líneas clave del escenario RECUPERACION (reto opcional) ---
+# 1) RECUPERACION (528 ms, parallel-2) con detalle "Consulta fallida: INC-002": el error de INC-002 se capturó
+#    con onErrorResume DENTRO de concatMap, solo en la consulta de INC-002.
+# 2) DATO_EMITIDO INC-002 - NO_DISPONIBLE (529 ms) e INICIO_CONSULTA de INC-003 (530 ms): concatMap vio una consulta
+#    que terminó bien y siguió con la siguiente; INC-003 llegó en 741 ms.
+# 3) FINALIZACION y CONSUMIDOR_COMPLETA (741 ms, parallel-3) y ninguna línea ERROR: el flujo completa con onComplete
+#    porque el error nunca llegó al flujo principal.

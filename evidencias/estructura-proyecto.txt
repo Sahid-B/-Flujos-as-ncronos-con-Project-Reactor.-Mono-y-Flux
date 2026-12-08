@@ -2,6 +2,7 @@
 .gitignore
 README.md
 evidencias
+evidencias/Informe_Practica_Laboratorio_2_2_Bosquez.docx
 evidencias/bitacora.md
 evidencias/demostracion.txt
 evidencias/estructura-proyecto.txt
@@ -14,6 +15,7 @@ evidencias/mvn-test.txt
 evidencias/traza-cancelacion.txt
 evidencias/traza-error.txt
 evidencias/traza-exito.txt
+evidencias/traza-recuperacion.txt
 pom.xml
 src
 src/main
@@ -45,4 +47,4 @@ src/test/java/ec/edu/espe/pa/reactivo
 src/test/java/ec/edu/espe/pa/reactivo/FlujoResumenesTest.java
 src/test/java/ec/edu/espe/pa/reactivo/ReactorDisponibleTest.java
 src/test/java/ec/edu/espe/pa/reactivo/ServicioIncidenciasTest.java
-evidencias/capturas/  (35 capturas PNG)
+evidencias/capturas/  (40 capturas PNG)

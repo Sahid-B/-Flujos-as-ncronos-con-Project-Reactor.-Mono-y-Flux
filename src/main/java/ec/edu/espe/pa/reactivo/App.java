@@ -5,6 +5,7 @@ import ec.edu.espe.pa.reactivo.servicio.ModoSimulacion;
 import ec.edu.espe.pa.reactivo.servicio.ServicioIncidencias;
 import ec.edu.espe.pa.reactivo.traza.Traza;
 import reactor.core.publisher.BaseSubscriber;
+import reactor.core.publisher.Flux;
 import reactor.core.publisher.SignalType;
 import reactor.core.scheduler.Schedulers;
 import java.util.concurrent.CountDownLatch;
@@ -15,20 +16,22 @@ public class App {
     public static void main(String[] args) throws InterruptedException {
         String escenario = args.length > 0 ? args[0].toUpperCase() : "TODOS";
         switch (escenario) {
-            case "EXITO" -> ejecutar("EXITO", ModoSimulacion.NORMAL, false);
-            case "ERROR" -> ejecutar("ERROR", ModoSimulacion.FALLO_INC_002, false);
-            case "CANCELACION" -> ejecutar("CANCELACION", ModoSimulacion.NORMAL, true);
-            default -> System.out.println("Use EXITO, ERROR o CANCELACION");
+            case "EXITO" -> ejecutar("EXITO", ModoSimulacion.NORMAL, false, false);
+            case "ERROR" -> ejecutar("ERROR", ModoSimulacion.FALLO_INC_002, false, false);
+            case "CANCELACION" -> ejecutar("CANCELACION", ModoSimulacion.NORMAL, true, false);
+            case "RECUPERACION" -> ejecutar("RECUPERACION", ModoSimulacion.FALLO_INC_002, false, true);
+            default -> System.out.println("Use EXITO, ERROR, CANCELACION o RECUPERACION");
         }
     }
 
-    static void ejecutar(String escenario, ModoSimulacion modo, boolean cancelarTrasPrimera)
+    static void ejecutar(String escenario, ModoSimulacion modo, boolean cancelarTrasPrimera, boolean recuperar)
             throws InterruptedException {
         Traza traza = new Traza(escenario, Schedulers.parallel());
         FlujoResumenes flujo = new FlujoResumenes(new ServicioIncidencias(modo, traza), traza);
         CountDownLatch fin = new CountDownLatch(1);
 
-        flujo.resumenes().subscribe(new BaseSubscriber<String>() {
+        Flux<String> fuente = recuperar ? flujo.resumenesConRecuperacion() : flujo.resumenes();
+        fuente.subscribe(new BaseSubscriber<String>() {
             @Override
             protected void hookOnNext(String linea) {
                 traza.registrar("CONSUMIDOR_RECIBE", linea.substring(0, 7), linea);

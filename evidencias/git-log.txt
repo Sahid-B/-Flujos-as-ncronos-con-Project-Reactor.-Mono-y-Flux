@@ -1,11 +1,14 @@
-# git log --oneline (historial de commits del proyecto lab22-reactor-bosquez)
-55f3560 fase7: pruebas con StepVerifier
-7b096ab fase6: escenarios con trazas
-872ef31 fase5: flujo de resúmenes con concatMap
-adb33da fase2: README con pregunta de análisis 1 y árbol de dependencias
-26a6051 fase4: consulta simulada con Mono.delay
-813aae9 fase3: modelo y traza
-fffbc30 fase3: modelo y traza
-aac6759 fase2: bitácora, evidencias y limpieza de PruebaTake
-b73a3e7 fase2: demostración de señales
-a4290fe fase1: proyecto Maven con Reactor y prueba de humo
+# git log con fecha y hora de cada commit (zona horaria -05:00)
+# git log --format="%h  %ad  %s" --date=format:"%Y-%m-%d %H:%M"
+14b2058  2026-12-07 21:29  pasos finales de la tarea
+9db5a32  2026-12-07 15:35  fase8: evidencias, README final y entrega
+55f3560  2026-12-06 22:54  fase7: pruebas con StepVerifier
+7b096ab  2026-12-06 22:32  fase6: escenarios con trazas
+872ef31  2026-12-06 20:50  fase5: flujo de resúmenes con concatMap
+adb33da  2026-12-06 20:42  fase2: README con pregunta de análisis 1 y árbol de dependencias
+26a6051  2026-12-06 20:12  fase4: consulta simulada con Mono.delay
+813aae9  2026-12-06 19:52  fase3: modelo y traza
+fffbc30  2026-12-06 19:49  fase3: modelo y traza
+aac6759  2026-12-06 19:34  fase2: bitácora, evidencias y limpieza de PruebaTake
+b73a3e7  2026-12-06 19:31  fase2: demostración de señales
+a4290fe  2026-12-06 19:21  fase1: proyecto Maven con Reactor y prueba de humo

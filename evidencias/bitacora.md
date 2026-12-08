@@ -265,7 +265,7 @@ escenario=NORMAL | evento=FINALIZACION | id=- | t= 315 ms | hilo=parallel-3
 - **Predicción:** las 7 pruebas pasan en pocos milisegundos, porque el tiempo virtual no espera de verdad.
 
 ### 2026-12-06 22:46 - Ejecución de `mvn test`
-- **Resultado:** `Tests run: 7, Failures: 0, Errors: 0, Skipped: 0`, BUILD SUCCESS. `FlujoResumenesTest` tardó 0.333 s en total para simular 600 ms de demoras por escenario.
+- **Resultado:** `Tests run: 7, Failures: 0, Errors: 0, Skipped: 0`, BUILD SUCCESS. `FlujoResumenesTest` tardó 0.333 s en esa ejecución (unos 0.4 s en las siguientes: 0.367 s en la primera versión de `mvn-test.txt` y 0.423 s en la captura final) para simular 600 ms de demoras por escenario.
 - **Observación:** en las trazas que imprimen las pruebas los tiempos son exactos (t = 0, 200, 400 y 600 ms) y todo ocurre en el hilo `main`. Con `withVirtualTime`, el reloj virtual reemplaza a `Schedulers.parallel()`: `thenAwait` adelanta el reloj y ejecuta las tareas programadas en el mismo hilo de la prueba. Por eso no aparecen hilos `parallel-N` ni los ~100 ms de carga inicial.
 
 ### 2026-12-06 22:47 - Paso 7.5: romper el código a propósito (una cosa a la vez)
@@ -306,7 +306,7 @@ escenario=NORMAL | evento=FINALIZACION | id=- | t= 315 ms | hilo=parallel-3
 
 ### 2026-12-07 15:35 - README final
 - Completé el README con todas las secciones que pide la guía: datos generales, requisitos y comandos, bitácora resumida, descripción de la solución, trazas, pruebas (con rupturas y mutación), evidencias, historial de commits, preguntas de análisis (1–4) y de evaluación (6), análisis, reflexión personal, conclusiones, recomendaciones y registro de uso de IA.
-- Pendiente: la URL del repositorio y revisar con mis palabras la reflexión personal y el registro de IA.
+- URL del repositorio agregada. Pendiente: revisar con mis palabras la reflexión personal y el registro de IA.
 
 ### 2026-12-07 15:40 - ZIP para Moodle
 - Generé `LAB22_Bosquez_Sahid.zip` con la carpeta `lab22-reactor-bosquez/` que contiene `pom.xml`, `src/`, `evidencias/`, `README.md` y `.gitignore`, sin `target/`.
@@ -320,3 +320,41 @@ escenario=NORMAL | evento=FINALIZACION | id=- | t= 315 ms | hilo=parallel-3
 - **Resultado:** el comportamiento fue el mismo que el 06/12. Cambiaron un poco los milisegundos (por ejemplo, con concatMap los datos llegaron en 615, 833 y 1056 ms, siempre ~200 ms entre uno y otro) y, con flatMap, el orden de llegada esta vez fue INC-002, INC-001, INC-003, lo que confirma otra vez que flatMap no garantiza el orden. Las rupturas y la mutación hicieron fallar las mismas pruebas.
 - Actualicé las figuras del informe, `evidencias/capturas/` y los pies de figura con la nueva fecha y hora. Las salidas `.txt` originales del 06/12 se conservan sin cambios.
 - Al terminar eliminé las clases temporales.
+
+## Reto opcional. Escenario RECUPERACION
+
+### 2026-12-08 18:10 - Implementación
+- **Qué hice:** agregué a `FlujoResumenes` el método `resumenesConRecuperacion()`. Dentro de `concatMap`, para cada id se arma `servicio.consultar(id).map(Incidencia::resumen)` y, solo para INC-002, se aplica `onErrorResume`, que registra `RECUPERACION` y devuelve `INC-002 - NO_DISPONIBLE` (texto, sin tocar el enum). Los `doOn*` son los mismos que en `resumenes()`, que no cambió.
+- En `App` agregué el parámetro `recuperar` a `ejecutar` y el cuarto escenario `RECUPERACION` (modo `FALLO_INC_002`); los tres escenarios anteriores siguen igual.
+- En `FlujoResumenesTest` agregué `recuperacionReemplazaInc002YCompleta`, con tiempo virtual.
+
+### 2026-12-08 18:16 - Predicción
+- INC-001 llegará a los ~200 ms; INC-002 fallará, pero en lugar del error llegará `INC-002 - NO_DISPONIBLE`; después se consultará INC-003 y el flujo terminará con `onComplete` (`FINALIZACION` y `CONSUMIDOR_COMPLETA`), sin ninguna línea `ERROR`.
+
+### 2026-12-08 18:17 - Ejecución (`evidencias/traza-recuperacion.txt`)
+```
+escenario=RECUPERACION | evento=SUSCRIPCION | id=- | t=  88 ms | hilo=ec.edu.espe.pa.reactivo.App.main()
+escenario=RECUPERACION | evento=INICIO_CONSULTA | id=INC-001 | t=  93 ms | hilo=ec.edu.espe.pa.reactivo.App.main()
+escenario=RECUPERACION | evento=MAIN_LIBRE | id=- | t=  96 ms | hilo=ec.edu.espe.pa.reactivo.App.main()
+escenario=RECUPERACION | evento=DATO_EMITIDO | id=INC-001 | t= 316 ms | hilo=parallel-1 | detalle=INC-001 - ABIERTA
+escenario=RECUPERACION | evento=CONSUMIDOR_RECIBE | id=INC-001 | t= 317 ms | hilo=parallel-1 | detalle=INC-001 - ABIERTA
+escenario=RECUPERACION | evento=INICIO_CONSULTA | id=INC-002 | t= 319 ms | hilo=parallel-1
+escenario=RECUPERACION | evento=RECUPERACION | id=INC-002 | t= 528 ms | hilo=parallel-2 | detalle=Consulta fallida: INC-002
+escenario=RECUPERACION | evento=DATO_EMITIDO | id=INC-002 | t= 529 ms | hilo=parallel-2 | detalle=INC-002 - NO_DISPONIBLE
+escenario=RECUPERACION | evento=CONSUMIDOR_RECIBE | id=INC-002 | t= 530 ms | hilo=parallel-2 | detalle=INC-002 - NO_DISPONIBLE
+escenario=RECUPERACION | evento=INICIO_CONSULTA | id=INC-003 | t= 530 ms | hilo=parallel-2
+escenario=RECUPERACION | evento=DATO_EMITIDO | id=INC-003 | t= 741 ms | hilo=parallel-3 | detalle=INC-003 - CERRADA
+escenario=RECUPERACION | evento=CONSUMIDOR_RECIBE | id=INC-003 | t= 741 ms | hilo=parallel-3 | detalle=INC-003 - CERRADA
+escenario=RECUPERACION | evento=FINALIZACION | id=- | t= 741 ms | hilo=parallel-3
+escenario=RECUPERACION | evento=CONSUMIDOR_COMPLETA | id=- | t= 741 ms | hilo=parallel-3
+```
+- **Comparación:** se cumplió la predicción. El error de INC-002 se registró como `RECUPERACION` (528 ms) y enseguida llegó `NO_DISPONIBLE` (529 ms); INC-003 empezó en 530 ms y llegó en 741 ms; el flujo terminó con `FINALIZACION` y `CONSUMIDOR_COMPLETA`. No apareció ninguna línea `ERROR`. Convertí la traza a UTF-8 y marqué al final sus líneas clave.
+- **Por qué completa:** `onErrorResume` está dentro de `concatMap`, sobre el `Mono` de INC-002; esa consulta termina con un valor normal, así que `concatMap` sigue con INC-003 y el error nunca llega al flujo principal. Si se pusiera después de `concatMap`, el error ya habría terminado el flujo y INC-003 no se consultaría.
+
+### 2026-12-08 18:18 - Pruebas
+- `mvn test`: `Tests run: 8, Failures: 0, Errors: 0, Skipped: 0`, BUILD SUCCESS (4 en `FlujoResumenesTest`, 3 en `ServicioIncidenciasTest` y 1 en `ReactorDisponibleTest`). `FlujoResumenesTest` tardó 0.332 s.
+- Capturas: `fig36`–`fig40` (08/12/2026, 18:16–18:18). Actualicé el README, el informe de práctica y el ZIP.
+
+### 2026-12-08 18:49 - `mvn-test.txt` regenerado
+- Volví a generar `evidencias/mvn-test.txt` con `mvn -B test | Out-File -Encoding utf8 evidencias\mvn-test.txt`, porque el archivo anterior era del cierre de la Fase 7 y mostraba 7 pruebas.
+- **Resultado:** `Tests run: 8, Failures: 0, Errors: 0, Skipped: 0`, BUILD SUCCESS (4 en `FlujoResumenesTest`, 1 en `ReactorDisponibleTest` y 3 en `ServicioIncidenciasTest`). `FlujoResumenesTest` tardó 0.352 s y la construcción 3.630 s.

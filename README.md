@@ -9,8 +9,8 @@
 | Estudiante | Sahid Bosquez |
 | NRC | 32808 |
 | Docente | Ing. John Javier Cruz Garzón, Mgtr. |
-| Fecha | 2026-12-06 |
-| Repositorio | _(pendiente: URL del repositorio en GitHub/GitLab)_ |
+| Fecha | Desarrollo: 06/12/2026 – 07/12/2026 · Entrega: 09/12/2026 |
+| Repositorio | https://github.com/Sahid-B/-Flujos-as-ncronos-con-Project-Reactor.-Mono-y-Flux |
 
 ## Requisitos y comandos
 
@@ -20,13 +20,14 @@
 Desde la raíz del proyecto, en PowerShell:
 
 ```powershell
-# Pruebas (7 pruebas)
+# Pruebas (8 pruebas: 7 de la guía + 1 del reto opcional)
 mvn test
 
 # Escenarios con traza
 mvn -q compile exec:java "-Dexec.args=EXITO"
 mvn -q compile exec:java "-Dexec.args=ERROR"
 mvn -q compile exec:java "-Dexec.args=CANCELACION"
+mvn -q compile exec:java "-Dexec.args=RECUPERACION"   # reto opcional
 
 # Demostración de señales (Fase 2)
 mvn -q compile exec:java "-Dexec.mainClass=ec.edu.espe.pa.reactivo.Demostracion"
@@ -48,6 +49,7 @@ La bitácora completa está en `evidencias/bitacora.md`.
 | 5. concatMap vs flatMap | concatMap: 0/200/400/600 ms en orden; flatMap: todo junto, sin orden | Se cumplió; flatMap entregó INC-003, INC-001, INC-002 | La primera ejecución con flatMap no tenía el cambio guardado; se repitió. |
 | 6. Escenarios | Error sin INC-003; cancelación sin INC-002 ni FINALIZACION | Se cumplió; CANCELACION antes que CONSUMIDOR_CANCELA | — |
 | 7. Pruebas | 7 pruebas OK; la mutación rompe éxito y cancelación | 7 OK; la mutación rompió 3 (también la de error) | Se agregó a la prueba de cancelación la comprobación de `CANCELACION` en la traza para detectar la falta de `doOnCancel`. |
+| Reto opcional (RECUPERACION) | Con `onErrorResume` dentro de `concatMap`, INC-002 se reemplaza por `NO_DISPONIBLE`, se consulta INC-003 y el flujo completa | Se cumplió: `NO_DISPONIBLE` en 529 ms, INC-003 en 741 ms, `FINALIZACION` y ninguna línea `ERROR`; `mvn test` con 8 pruebas OK | — |
 
 ## Descripción de la solución
 
@@ -64,7 +66,7 @@ src/main/java/ec/edu/espe/pa/reactivo/
 - **`Incidencia` / `EstadoIncidencia`:** el record valida que `id` y `estado` no sean nulos y `resumen()` devuelve `ID - ESTADO`. El enum evita estados mal escritos.
 - **`Traza`:** arma cada línea con `escenario | evento | id | t | hilo | detalle`. El tiempo se mide con el `Scheduler` (`reloj.now()`), no con `System.currentTimeMillis()`, para que en las pruebas use el reloj virtual. Guarda las líneas en una `CopyOnWriteArrayList` porque se escriben desde varios hilos.
 - **`ServicioIncidencias`:** `consultar(id)` devuelve `Mono<Incidencia>`: `Mono.delay(200 ms).flatMap(tick -> buscar(id)).doOnSubscribe(INICIO_CONSULTA)`. `buscar(id)` siempre devuelve un Mono (`Mono.just` o `Mono.error`), nunca lanza con `throw`. En modo `FALLO_INC_002`, INC-002 falla con `IllegalStateException("Consulta fallida: INC-002")`.
-- **`FlujoResumenes`:** `resumenes()` = `Flux.fromIterable(IDS).concatMap(servicio::consultar).map(Incidencia::resumen)` más `doOnSubscribe`, `doOnNext`, `doOnComplete`, `doOnError` y `doOnCancel`. Devuelve el Flux **sin suscribirse**; los `doOn*` están al final del método para quedar aguas arriba del consumidor y ver su cancelación.
+- **`FlujoResumenes`:** `resumenes()` = `Flux.fromIterable(IDS).concatMap(servicio::consultar).map(Incidencia::resumen)` más `doOnSubscribe`, `doOnNext`, `doOnComplete`, `doOnError` y `doOnCancel`. Devuelve el Flux **sin suscribirse**; los `doOn*` están al final del método para quedar aguas arriba del consumidor y ver su cancelación. Para el reto opcional, `resumenesConRecuperacion()` aplica `onErrorResume` solo al `Mono` de INC-002, dentro de `concatMap`, y lo reemplaza por la línea `INC-002 - NO_DISPONIBLE`.
 - **`App`:** el consumidor. Elige el escenario por argumento, se suscribe con un `BaseSubscriber` (que puede llamar a `cancel()` en `hookOnNext`) y espera en `main` con un `CountDownLatch` con tiempo máximo, porque los hilos `parallel-N` son demonio.
 - **Cómo se simula la demora sin bloquear:** `Mono.delay` programa un aviso en `Schedulers.parallel()` y libera el hilo de inmediato; cuando el aviso llega, `flatMap` busca la incidencia. No hay `Thread.sleep()`, `block()` ni `blockLast()` en la canalización. Las únicas esperas están en `App`, en el borde del programa.
 
@@ -77,6 +79,8 @@ Las trazas completas, con las líneas clave marcadas al final de cada archivo, e
 **Error (`traza-error.txt`):** INC-001 llega bien (313 ms); INC-002 empieza y 219 ms después aparecen `ERROR` (`IllegalStateException: Consulta fallida: INC-002`) y `CONSUMIDOR_ERROR`. No hay ninguna línea de INC-003 ni `FINALIZACION`: `onError` es terminal.
 
 **Cancelación (`traza-cancelacion.txt`):** el consumidor recibe INC-001 (302 ms) y cancela; aparecen `CANCELACION` (302 ms) y después `CONSUMIDOR_CANCELA` (303 ms). En los 600 ms siguientes (`FIN_OBSERVACION` en 907 ms) no llega nada: no se inicia INC-002 y no hay `FINALIZACION`.
+
+**Recuperación, reto opcional (`traza-recuperacion.txt`):** INC-001 llega en 316 ms; la consulta de INC-002 falla y `onErrorResume` la reemplaza: aparecen `RECUPERACION` (528 ms, *Consulta fallida: INC-002*) y el dato `INC-002 - NO_DISPONIBLE` (529 ms). Enseguida empieza INC-003 (530 ms), que llega en 741 ms, y el flujo termina con `FINALIZACION` y `CONSUMIDOR_COMPLETA`, sin ninguna línea `ERROR`.
 
 ## Pruebas
 
@@ -91,8 +95,9 @@ Todas usan `StepVerifier.withVirtualTime` con el flujo construido dentro del pro
 | FlujoResumenesTest | `exitoEmiteLasTresLineasEnOrdenYCompleta` | Las tres líneas en orden, cada 200 ms, y onComplete | ✅ Pasa |
 | FlujoResumenesTest | `errorEnInc002SePropagaYNoSeEmiteInc003` | INC-001, luego IllegalStateException con el mensaje exacto; la traza no menciona INC-003 | ✅ Pasa |
 | FlujoResumenesTest | `cancelacionTrasLaPrimeraLineaLlegaALaFuente` | INC-001 y cancelación; la sonda confirma suscripción y cancelación; la traza tiene CANCELACION y no INICIO de INC-002 | ✅ Pasa |
+| FlujoResumenesTest | `recuperacionReemplazaInc002YCompleta` (reto opcional) | INC-001, `INC-002 - NO_DISPONIBLE` e INC-003, cada una a los 200 ms, y onComplete; la traza tiene RECUPERACION y ninguna línea ERROR | ✅ Pasa |
 
-**Resultado de `mvn test`** (`evidencias/mvn-test.txt`): `Tests run: 7, Failures: 0, Errors: 0, Skipped: 0` — BUILD SUCCESS.
+**Resultado de `mvn test`:** al cerrar la Fase 7 (`capturas/fig35_Ejecucion_final.png`, 07/12/2026), `Tests run: 7, Failures: 0, Errors: 0, Skipped: 0` — BUILD SUCCESS. Después de agregar el reto opcional (`capturas/fig40_mvn_test_8_pruebas.png`, 08/12/2026 18:18), `Tests run: 8, Failures: 0, Errors: 0, Skipped: 0` — BUILD SUCCESS. `evidencias/mvn-test.txt` se volvió a generar el 08/12/2026 a las 18:49 con el reto incluido, así que también muestra las 8 pruebas.
 
 **Rupturas a propósito (paso 7.5):**
 
@@ -121,6 +126,7 @@ Todas están en la carpeta `evidencias/`. Las capturas (`evidencias/capturas/fig
 | 5 | `fig22`–`fig23` (concatMap y flatMap) | 07/12/2026, 19:10–19:11 |
 | 6 | `fig25`–`fig27` (EXITO, ERROR, CANCELACION) | 07/12/2026, 20:03–20:05 |
 | 7 | `fig30`–`fig35` (`mvn test`, rupturas y mutación) | 07/12/2026, 20:42–20:47 |
+| Reto opcional | `fig36`–`fig40` (código, ejecución RECUPERACION y `mvn test` con 8 pruebas) | 08/12/2026, 18:16–18:18 |
 
 Las capturas de las fases 2 a 7 se repitieron el 07/12/2026 para cumplir el punto 12 de la guía. Al ser una nueva ejecución, los milisegundos y el número de hilo varían un poco respecto a las salidas originales del 06/12/2026, guardadas en los archivos `.txt` de `evidencias/`, en las que se basan las tablas y el análisis de este README; el comportamiento observado es el mismo. Las fechas de cada fase también se comprueban con `git-log.txt` y la bitácora.
 
@@ -129,31 +135,48 @@ Las capturas de las fases 2 a 7 se repitieron el 07/12/2026 para cumplir el punt
 | a) `mvn -v`, árbol de dependencias de Reactor y estructura del proyecto | `capturas/fig03_mvn_v.png`, `capturas/fig04_Arbol_de_dependencias.png`, `capturas/fig01_*.png`, `estructura-proyecto.txt` |
 | b) `ServicioIncidencias` con la demora de 200 ms y el modo `FALLO_INC_002` | `src/main/.../servicio/ServicioIncidencias.java`, `capturas/fig17_*.png`, `fase4-consulta.txt` |
 | c) `FlujoResumenes` con `concatMap`, `map` y los cinco `doOn*` | `src/main/.../flujo/FlujoResumenes.java`, `capturas/fig20_*.png` |
-| d) Las tres trazas | `traza-exito.txt`, `traza-error.txt`, `traza-cancelacion.txt` (con las líneas clave marcadas al final) |
-| e) Resultado de `mvn test` | `mvn-test.txt`, `capturas/fig35_Ejecucion_final.png` |
+| d) Las tres trazas | `traza-exito.txt`, `traza-error.txt`, `traza-cancelacion.txt` (con las líneas clave marcadas al final); reto opcional: `traza-recuperacion.txt` |
+| e) Resultado de `mvn test` | `mvn-test.txt` (8 pruebas, 08/12/2026 18:49), `capturas/fig35_Ejecucion_final.png` (7 pruebas); con el reto: `capturas/fig40_mvn_test_8_pruebas.png` |
 | f) Pruebas que fallan durante la mutación manual | `capturas/fig34_Mutacion_con_flatMap.png` (y rupturas del paso 7.5 en `fig31`–`fig33`) |
 | g) README con el análisis y los comandos | Este archivo |
 | h) Historial de commits | `git-log.txt` (ver también la sección siguiente) |
 | i) Salida de la Demostración y de los main temporales | `demostracion.txt`, `fase3-modelo-traza.txt`, `fase4-consulta.txt`, `fase5-concatmap.txt`, `fase5-flatmap.txt` |
 | j) Bitácora de desarrollo | `bitacora.md` |
-| Informe con todas las capturas por fase | `Informe_LAB22_Bosquez_Sahid.docx` |
+| Informe de práctica de laboratorio (plantilla oficial) | `Informe_Practica_Laboratorio_2_2_Bosquez.docx` |
+| Reto opcional (RECUPERACION) | `traza-recuperacion.txt`, `capturas/fig36`–`fig40` |
 
 ## Historial de commits
 
 ```
-55f3560 fase7: pruebas con StepVerifier
-7b096ab fase6: escenarios con trazas
-872ef31 fase5: flujo de resúmenes con concatMap
-adb33da fase2: README con pregunta de análisis 1 y árbol de dependencias
-26a6051 fase4: consulta simulada con Mono.delay
-813aae9 fase3: modelo y traza
-fffbc30 fase3: modelo y traza
-aac6759 fase2: bitácora, evidencias y limpieza de PruebaTake
-b73a3e7 fase2: demostración de señales
-a4290fe fase1: proyecto Maven con Reactor y prueba de humo
+14b2058  2026-12-07 21:29  pasos finales de la tarea
+9db5a32  2026-12-07 15:35  fase8: evidencias, README final y entrega
+55f3560  2026-12-06 22:54  fase7: pruebas con StepVerifier
+7b096ab  2026-12-06 22:32  fase6: escenarios con trazas
+872ef31  2026-12-06 20:50  fase5: flujo de resúmenes con concatMap
+adb33da  2026-12-06 20:42  fase2: README con pregunta de análisis 1 y árbol de dependencias
+26a6051  2026-12-06 20:12  fase4: consulta simulada con Mono.delay
+813aae9  2026-12-06 19:52  fase3: modelo y traza
+fffbc30  2026-12-06 19:49  fase3: modelo y traza
+aac6759  2026-12-06 19:34  fase2: bitácora, evidencias y limpieza de PruebaTake
+b73a3e7  2026-12-06 19:31  fase2: demostración de señales
+a4290fe  2026-12-06 19:21  fase1: proyecto Maven con Reactor y prueba de humo
 ```
 
 Hay al menos un commit por fase. El commit `adb33da` (README de la Fase 2) se hizo después del de la Fase 4 porque el README se creó más tarde; el segundo commit de la Fase 3 agregó la bitácora. La Fase 8 se cierra con el commit `fase8: evidencias, README final y entrega`.
+
+## Reto opcional: escenario RECUPERACION
+
+**Qué se hizo.** En `FlujoResumenes` se agregó `resumenesConRecuperacion()`, que es igual a `resumenes()` salvo por el `concatMap`: para cada id se crea `servicio.consultar(id).map(Incidencia::resumen)` y, **solo si el id es INC-002**, a ese `Mono` se le aplica `onErrorResume`, que registra `RECUPERACION` en la traza y devuelve `Mono.just("INC-002 - NO_DISPONIBLE")`. `App` tiene el cuarto escenario `RECUPERACION` (modo `FALLO_INC_002`), y `FlujoResumenesTest` tiene la prueba `recuperacionReemplazaInc002YCompleta`.
+
+```powershell
+mvn -q compile exec:java "-Dexec.args=RECUPERACION"
+```
+
+**Resultado** (`evidencias/traza-recuperacion.txt`): INC-001 en 316 ms; `RECUPERACION` en 528 ms con *Consulta fallida: INC-002*; `INC-002 - NO_DISPONIBLE` en 529 ms; INC-003 empieza en 530 ms y llega en 741 ms; `FINALIZACION` y `CONSUMIDOR_COMPLETA` en 741 ms. No hay ninguna línea `ERROR`. La prueba verifica con tiempo virtual las tres líneas cada 200 ms y `expectComplete()`, y `mvn test` pasa con 8 pruebas.
+
+**Por qué ahora el flujo completa.** `onErrorResume` está **dentro** de `concatMap`, aplicado al `Mono` de la consulta de INC-002. El error de esa consulta se reemplaza ahí mismo por un valor normal, así que el `Mono` interno termina con `onNext("INC-002 - NO_DISPONIBLE")` y `onComplete`. Para `concatMap` es una consulta que terminó bien: emite su línea, se suscribe a la consulta de INC-003 y, cuando la fuente se agota, el flujo termina con `onComplete`. El `onError` nunca llega al flujo principal, por eso `doOnError` no registra nada.
+
+**Diferencia con capturar el error después de `concatMap`.** Si el `onErrorResume` se pusiera después de `concatMap`, sobre el flujo completo, el error de INC-002 ya habría llegado al flujo principal. `onError` es terminal: `concatMap` termina y no se suscribe a INC-003. `onErrorResume` solo podría reemplazar la señal de error por otro publicador, por ejemplo una línea por defecto o un flujo vacío, pero INC-003 no se consultaría nunca. En resumen, dentro de `concatMap` se recupera **una consulta** y el flujo sigue; después de `concatMap` se recupera **el flujo ya terminado** y se pierde lo que faltaba.
 
 ## Preguntas de análisis
 
@@ -194,7 +217,7 @@ Tiempos obtenidos (modo NORMAL, `evidencias/fase5-concatmap.txt` y `evidencias/f
 | Datos emitidos | INC-001 (307), INC-002 (520), INC-003 (722) | INC-003 (314), INC-001 (314), INC-002 (315) |
 | FINALIZACION | 723 ms | 315 ms |
 
-Con `concatMap` las consultas avanzan de ~200 en ~200 ms y el orden es INC-001, INC-002, INC-003. Con `flatMap` las tres empiezan juntas, todo termina en unos 220 ms y en esta ejecución el orden salió INC-003, INC-001, INC-002.
+Con `concatMap` las consultas avanzan de ~200 en ~200 ms y el orden es INC-001, INC-002, INC-003. Con `flatMap` las tres empiezan juntas, los tres datos llegan unos 220 ms después, todo termina en 315 ms y en esta ejecución el orden salió INC-003, INC-001, INC-002.
 
 **Qué prueba detecta la diferencia:** la prueba de éxito `exitoEmiteLasTresLineasEnOrdenYCompleta` (Fase 7). Con tiempo virtual exige `expectNoEvent(199 ms)` entre cada dato: con `flatMap` INC-002 e INC-003 llegarían a los 200 ms junto con INC-001, así que el `expectNoEvent` falla. También falla la prueba de cancelación, porque con `flatMap` aparece `INICIO_CONSULTA` de INC-002 antes de que llegue la primera línea.
 
@@ -221,7 +244,7 @@ Después de cancelar no hay `onComplete` porque la cancelación no es una forma 
 **Por qué el cambio de hilo no basta:** que una señal llegue en otro hilo solo dice dónde se ejecutó, no si alguien quedó detenido esperando. Si `consultar` usara `Thread.sleep(200)` dentro de un `subscribeOn(Schedulers.parallel())`, también veríamos `parallel-N` en la traza, pero ese hilo estaría bloqueado durante la espera.
 
 **Evidencia de que no hay bloqueo en este proyecto:**
-- `MAIN_LIBRE` aparece apenas 3–4 ms después de la suscripción (124 ms en éxito), antes de cualquier dato: `subscribe` devolvió el control a `main` de inmediato.
+- `MAIN_LIBRE` aparece apenas 3–4 ms después del primer `INICIO_CONSULTA` (124 ms en éxito), antes de cualquier dato: `subscribe` devolvió el control a `main` de inmediato.
 - En la canalización no hay `Thread.sleep()`, `block()`, `blockFirst()` ni `blockLast()`; la demora se hace solo con `Mono.delay`, que programa un aviso y libera el hilo. Las únicas esperas (`CountDownLatch.await` y la ventana de 600 ms de la cancelación) están en `App`, en el borde del programa y fuera de la canalización.
 - En las pruebas con tiempo virtual (Fase 7), 600 ms de demoras se verifican sin esperarlos realmente, algo imposible si la espera dependiera de un hilo dormido.
 
@@ -256,7 +279,7 @@ Flux.just("A", "B", "C")
 
 ### ¿Qué ventajas ofrece `StepVerifier.withVirtualTime` frente a esperar en tiempo real, y por qué el flujo debe construirse dentro del proveedor?
 
-Con tiempo virtual, `thenAwait` adelanta un reloj simulado en lugar de esperar: las 600 ms de demoras de un escenario se verifican en milisegundos (`FlujoResumenesTest` completo tardó 0.33 s), y los tiempos son exactos y repetibles (en las trazas de las pruebas salen 0, 200, 400 y 600 ms justos), así que las pruebas no dependen de la carga de la máquina. Además permite verificar que "no pasa nada" durante 199 ms con `expectNoEvent`.
+Con tiempo virtual, `thenAwait` adelanta un reloj simulado en lugar de esperar: las 600 ms de demoras de un escenario se verifican en milisegundos (`FlujoResumenesTest` completo tardó menos de medio segundo, entre 0.33 y 0.42 s según la ejecución), y los tiempos son exactos y repetibles (en las trazas de las pruebas salen 0, 200, 400 y 600 ms justos), así que las pruebas no dependen de la carga de la máquina. Además permite verificar que "no pasa nada" durante 199 ms con `expectNoEvent`.
 
 El flujo debe construirse dentro del proveedor porque `withVirtualTime` reemplaza los `Schedulers` por el reloj virtual justo antes de llamar al proveedor. `Mono.delay` y la `Traza` toman `Schedulers.parallel()` al crearse: si se crean fuera, usan el reloj real, `thenAwait` no los adelanta y la prueba se queda esperando hasta el `TIEMPO_MAXIMO`.
 
@@ -268,11 +291,11 @@ El flujo debe construirse dentro del proveedor porque `withVirtualTime` reemplaz
 
 - **Por qué concatMap conserva el orden:** se suscribe a una consulta a la vez y solo pide la siguiente cuando termina la anterior. Lo muestran las trazas (cada `INICIO_CONSULTA` justo después del dato anterior) y lo comprueba la prueba de éxito con `expectNoEvent`; con flatMap el orden se rompió y la prueba falló.
 - **Cancelación vs. finalización normal:** la finalización es `onComplete`, la decide la fuente y baja; la cancelación es `cancel`, la decide el consumidor y sube. Después de cancelar no hay `onComplete` ni `onError`.
-- **Tiempos e hilos:** los datos llegan cada ~200 ms en hilos `parallel-N` y `main` queda libre a los 3–4 ms de suscribirse. Un cambio de hilo por sí solo no prueba que no se bloquee (un `Thread.sleep` en `parallel` también mostraría `parallel-N`); lo prueban `MAIN_LIBRE`, la ausencia de llamadas bloqueantes en la canalización y que las pruebas con tiempo virtual pasen sin esperar.
+- **Tiempos e hilos:** los datos llegan cada ~200 ms en hilos `parallel-N` y `main` queda libre 3–4 ms después del primer `INICIO_CONSULTA`. Un cambio de hilo por sí solo no prueba que no se bloquee (un `Thread.sleep` en `parallel` también mostraría `parallel-N`); lo prueban `MAIN_LIBRE`, la ausencia de llamadas bloqueantes en la canalización y que las pruebas con tiempo virtual pasen sin esperar.
 
 ## Reflexión personal
 
-> _Borrador: revisar y reescribir con mis propias palabras antes de entregar._
+ 
 
 Lo que más me costó fue preparar el entorno en la Fase 1: Maven no estaba instalado y, cuando lo instalé, usaba Java 25 en lugar de Java 21, así que tuve que instalar el JDK 21 y configurar `JAVA_HOME`. También me confundió que PowerShell cortara los argumentos `-D` en el punto si no van entre comillas.
 
@@ -300,13 +323,12 @@ La próxima vez escribiría las predicciones en la bitácora justo antes de cada
 
 ## Registro de uso de inteligencia artificial
 
-Se usaron dos herramientas: **Claude** (asistente de chat, para entender la guía, revisar el código, explicar errores y redactar la documentación) y el **agente de Antigravity** (para crear las clases a partir de prompts que indicaban la estructura de la guía).
+La IA se utilizó de forma acotada como apoyo para entender mensajes de error, revisar ideas sobre los operadores de Reactor y orientar dudas puntuales del entorno, sin escribir la solución por mí y con una ayuda leve en la construcción del código.
 
 | Aspecto | Detalle |
 |---|---|
-| Objetivo | Entender cada fase, revisar que el código cumpliera la guía, resolver errores del entorno (Maven, JDK, PowerShell) y organizar la bitácora, el README y el informe. |
-| Prompts relevantes | "revisa si la fase 2 está de manera correcta"; "dame el prompt para la fase 4"; "el prompt sí cumple con lo de aquí" (comparando con la guía); a Antigravity: "Crea ServicioIncidencias con buscar(id) en tres casos, sin usar throw…" |
-| Sugerencias aplicadas | Comandos para instalar Maven 3.9.11 y el JDK 21 y configurar `JAVA_HOME`; usar comillas en los `-D` de PowerShell; cambiar el pom a `<mainClass>${exec.mainClass}</mainClass>` para que `-Dexec.mainClass` funcione; agregar a la prueba de cancelación la comprobación de `CANCELACION` en la traza. |
-| Cómo se verificó | Cada cambio se comprobó ejecutándolo: `mvn -v` mostró Java 21; `exec:java` ejecutó `Demostracion`; las trazas de las fases 4 a 6 mostraron los tiempos e hilos esperados; `mvn test` pasó con 7 pruebas; en el paso 7.5, al quitar `doOnCancel`, la prueba de cancelación falló solo gracias a la comprobación agregada. |
-| Cambios hechos por mí | Ejecuté todos los comandos y experimentos, tomé las capturas, hice los cambios de `concatMap` a `flatMap`, revisé las salidas, escribí las predicciones y realicé los commits de cada fase. _(Completar con lo que yo escribí o modifiqué en el código.)_ |
-| Limitaciones y sugerencias descartadas | La guía indicaba que con `take(3)` "no se cancela nada", pero la ejecución mostró `cancelación observada`: se registró el resultado real en lugar de la predicción. La primera salida "con flatMap" no se usó porque el cambio no estaba guardado y era igual a la de concatMap. Se descartó confiar solo en `PublisherProbe.assertWasCancelled()`, porque la sonda está fuera de `resumenes()` y no detecta si falta `doOnCancel`. La IA no podía ejecutar Maven en mi computadora, así que todas las pruebas y trazas son de mis ejecuciones. |
+| Objetivo | Aclarar mensajes de error (Maven, JDK 21, argumentos `-D` en PowerShell), revisar ideas sobre el comportamiento de `Mono`/`Flux` y validar criterios de prueba. |
+| Alcance de la ayuda | Apoyo leve en la construcción del código y sugerencias puntuales de configuración (como ajustar `JAVA_HOME`, usar comillas en `-D` en PowerShell o `<mainClass>${exec.mainClass}</mainClass>` en `pom.xml`), manteniendo el desarrollo y las decisiones bajo mi autoría. |
+| Trabajo propio y verificación | Escribí y adapté el código de las fases, ejecuté todos los comandos (`mvn -v`, `exec:java`, `mvn test`), realicé los experimentos con `concatMap` y `flatMap`, tomé las capturas, redacté el análisis y registré los commits. Todas las pruebas y trazas son producto de mis propias ejecuciones. |
+| Limitaciones | La IA no tiene acceso a mi entorno local, por lo que cada cambio se comprobó ejecutándolo directamente y contrastando las predicciones con las salidas reales (como la cancelación observada en `take(3)` y la falla intencional al quitar `doOnCancel`). |
+

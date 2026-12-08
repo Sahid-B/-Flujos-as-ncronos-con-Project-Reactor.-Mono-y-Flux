@@ -4,6 +4,7 @@ import ec.edu.espe.pa.reactivo.modelo.Incidencia;
 import ec.edu.espe.pa.reactivo.servicio.ServicioIncidencias;
 import ec.edu.espe.pa.reactivo.traza.Traza;
 import reactor.core.publisher.Flux;
+import reactor.core.publisher.Mono;
 import java.util.List;
 
 public class FlujoResumenes {
@@ -23,6 +24,25 @@ public class FlujoResumenes {
         return Flux.fromIterable(IDS)
                 .concatMap(servicio::consultar)
                 .map(Incidencia::resumen)
+                .doOnSubscribe(s -> traza.registrar("SUSCRIPCION", null))
+                .doOnNext(linea -> traza.registrar("DATO_EMITIDO", idDe(linea), linea))
+                .doOnComplete(() -> traza.registrar("FINALIZACION", null))
+                .doOnError(e -> traza.registrar("ERROR", null, e.getClass().getSimpleName() + ": " + e.getMessage()))
+                .doOnCancel(() -> traza.registrar("CANCELACION", null));
+    }
+
+    public Flux<String> resumenesConRecuperacion() {
+        return Flux.fromIterable(IDS)
+                .concatMap(id -> {
+                    Mono<String> consulta = servicio.consultar(id).map(Incidencia::resumen);
+                    if (ServicioIncidencias.ID_QUE_FALLA.equals(id)) {
+                        consulta = consulta.onErrorResume(e -> {
+                            traza.registrar("RECUPERACION", id, e.getMessage());
+                            return Mono.just(id + " - NO_DISPONIBLE");
+                        });
+                    }
+                    return consulta;
+                })
                 .doOnSubscribe(s -> traza.registrar("SUSCRIPCION", null))
                 .doOnNext(linea -> traza.registrar("DATO_EMITIDO", idDe(linea), linea))
                 .doOnComplete(() -> traza.registrar("FINALIZACION", null))

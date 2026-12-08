@@ -91,4 +91,28 @@ class FlujoResumenesTest {
         assertTrue(traza.get().lineas().stream().noneMatch(l -> l.contains("evento=INICIO_CONSULTA") && l.contains("id=INC-002")),
                 "No debe iniciarse la consulta de INC-002");
     }
+
+    @Test
+    void recuperacionReemplazaInc002YCompleta() {
+        AtomicReference<Traza> traza = new AtomicReference<>();
+
+        StepVerifier.withVirtualTime(() -> {
+                    Traza t = new Traza("RECUPERACION", Schedulers.parallel());
+                    traza.set(t);
+                    return new FlujoResumenes(new ServicioIncidencias(ModoSimulacion.FALLO_INC_002, t), t)
+                            .resumenesConRecuperacion();
+                })
+                .expectSubscription()
+                .expectNoEvent(CASI_DEMORA).thenAwait(Duration.ofMillis(1))
+                .expectNext("INC-001 - ABIERTA")
+                .expectNoEvent(CASI_DEMORA).thenAwait(Duration.ofMillis(1))
+                .expectNext("INC-002 - NO_DISPONIBLE")
+                .expectNoEvent(CASI_DEMORA).thenAwait(Duration.ofMillis(1))
+                .expectNext("INC-003 - CERRADA")
+                .expectComplete()
+                .verify(TIEMPO_MAXIMO);
+
+        assertTrue(traza.get().lineas().stream().anyMatch(l -> l.contains("evento=RECUPERACION")), "Debe registrar la recuperación de INC-002");
+        assertTrue(traza.get().lineas().stream().noneMatch(l -> l.contains("evento=ERROR")), "El error no debe llegar al flujo principal");
+    }
 }
