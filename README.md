@@ -110,6 +110,20 @@ Con la demora en 100 ms, las pruebas de `FlujoResumenesTest` siguieron pasando p
 
 Todas están en la carpeta `evidencias/`. Las capturas (`evidencias/capturas/figNN_*.png`) muestran la terminal o el IDE con el proyecto `lab22-reactor-bosquez`.
 
+**Fecha y hora de las evidencias.** Todas las capturas de la terminal muestran la fecha y la hora del sistema (reloj de Windows y, desde la Fase 2, el comando `Get-Date` o la línea `Finished at` de Maven):
+
+| Fase | Capturas de terminal | Fecha y hora |
+|---|---|---|
+| 1 | `fig03`–`fig05` (`mvn -v`, árbol, `mvn test`) | 06/12/2026, 20:18–20:19 |
+| 2 | `fig09`–`fig11` (Demostración, `take`, `git log`) | 07/12/2026, 18:31–18:32 |
+| 3 | `fig15` (main temporal) | 07/12/2026, 18:38 |
+| 4 | `fig19` (main temporal) | 07/12/2026, 18:44 |
+| 5 | `fig22`–`fig23` (concatMap y flatMap) | 07/12/2026, 19:10–19:11 |
+| 6 | `fig25`–`fig27` (EXITO, ERROR, CANCELACION) | 07/12/2026, 20:03–20:05 |
+| 7 | `fig30`–`fig35` (`mvn test`, rupturas y mutación) | 07/12/2026, 20:42–20:47 |
+
+Las capturas de las fases 2 a 7 se repitieron el 07/12/2026 para cumplir el punto 12 de la guía. Al ser una nueva ejecución, los milisegundos y el número de hilo varían un poco respecto a las salidas originales del 06/12/2026, guardadas en los archivos `.txt` de `evidencias/`, en las que se basan las tablas y el análisis de este README; el comportamiento observado es el mismo. Las fechas de cada fase también se comprueban con `git-log.txt` y la bitácora.
+
 | Evidencia obligatoria | Dónde está |
 |---|---|
 | a) `mvn -v`, árbol de dependencias de Reactor y estructura del proyecto | `capturas/fig03_mvn_v.png`, `capturas/fig04_Arbol_de_dependencias.png`, `capturas/fig01_*.png`, `estructura-proyecto.txt` |

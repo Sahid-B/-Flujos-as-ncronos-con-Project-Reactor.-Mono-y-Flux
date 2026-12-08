@@ -312,3 +312,11 @@ escenario=NORMAL | evento=FINALIZACION | id=- | t= 315 ms | hilo=parallel-3
 - Generé `LAB22_Bosquez_Sahid.zip` con la carpeta `lab22-reactor-bosquez/` que contiene `pom.xml`, `src/`, `evidencias/`, `README.md` y `.gitignore`, sin `target/`.
 - **Verificación antes de subir:** descomprimir el ZIP en una carpeta nueva y ejecutar `mvn test` desde ahí (debe dar `Tests run: 7, Failures: 0`).
 - **Commit:** `fase8: evidencias, README final y entrega`.
+
+### 2026-12-07 18:30 - Recaptura de las evidencias de terminal (punto 12 de la guía)
+- **Por qué:** en varias capturas de las fases 2 a 7 no se veía la fecha y hora del sistema.
+- **Qué hice:** volví a crear temporalmente `PruebaTake`, `PruebaFase3`, `PruebaFase4` y `PruebaFase5`, ejecuté cada comando con `Get-Date;` delante y tomé las capturas en pantalla completa (se ve el reloj de Windows). Para la Fase 5 cambié temporalmente `concatMap` por `flatMap` y lo restauré; en la Fase 7 repetí las tres rupturas y la mutación, restaurando el código después de cada una.
+- **Horas de las nuevas capturas (07/12/2026):** Fase 2: 18:31–18:32 · Fase 3: 18:38 · Fase 4: 18:44 · Fase 5: 19:10 (concatMap) y 19:11 (flatMap) · Fase 6: 20:03 (EXITO), 20:04 (ERROR), 20:05 (CANCELACION) · Fase 7: 20:42 (verde), 20:43, 20:44, 20:45 (rupturas), 20:46 (mutación), 20:47 (final).
+- **Resultado:** el comportamiento fue el mismo que el 06/12. Cambiaron un poco los milisegundos (por ejemplo, con concatMap los datos llegaron en 615, 833 y 1056 ms, siempre ~200 ms entre uno y otro) y, con flatMap, el orden de llegada esta vez fue INC-002, INC-001, INC-003, lo que confirma otra vez que flatMap no garantiza el orden. Las rupturas y la mutación hicieron fallar las mismas pruebas.
+- Actualicé las figuras del informe, `evidencias/capturas/` y los pies de figura con la nueva fecha y hora. Las salidas `.txt` originales del 06/12 se conservan sin cambios.
+- Al terminar eliminé las clases temporales.
