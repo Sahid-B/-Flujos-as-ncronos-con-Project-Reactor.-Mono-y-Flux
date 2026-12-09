@@ -148,6 +148,7 @@ Las capturas de las fases 2 a 7 se repitieron el 07/12/2026 para cumplir el punt
 ## Historial de commits
 
 ```
+51b6312  2026-12-08 18:53  versión final del trabajo
 14b2058  2026-12-07 21:29  pasos finales de la tarea
 9db5a32  2026-12-07 15:35  fase8: evidencias, README final y entrega
 55f3560  2026-12-06 22:54  fase7: pruebas con StepVerifier
@@ -162,7 +163,7 @@ b73a3e7  2026-12-06 19:31  fase2: demostración de señales
 a4290fe  2026-12-06 19:21  fase1: proyecto Maven con Reactor y prueba de humo
 ```
 
-Hay al menos un commit por fase. El commit `adb33da` (README de la Fase 2) se hizo después del de la Fase 4 porque el README se creó más tarde; el segundo commit de la Fase 3 agregó la bitácora. La Fase 8 se cierra con el commit `fase8: evidencias, README final y entrega`.
+Hay al menos un commit por fase. El commit `adb33da` (README de la Fase 2) se hizo después del de la Fase 4 porque el README se creó más tarde; el segundo commit de la Fase 3 agregó la bitácora. La Fase 8 se cierra con el commit `fase8: evidencias, README final y entrega`. Después, `14b2058` guardó los ajustes finales de la tarea y `51b6312` agregó el reto opcional (escenario RECUPERACION), el informe de práctica y `mvn-test.txt` con 8 pruebas. La lista se tomó de `git log` el 08/12/2026 y coincide con el historial de GitHub; el commit que guarda esta actualización del README es posterior y por eso no aparece en ella.
 
 ## Reto opcional: escenario RECUPERACION
 
@@ -323,12 +324,14 @@ La próxima vez escribiría las predicciones en la bitácora justo antes de cada
 
 ## Registro de uso de inteligencia artificial
 
-La IA se utilizó de forma acotada como apoyo para entender mensajes de error, revisar ideas sobre los operadores de Reactor y orientar dudas puntuales del entorno, sin escribir la solución por mí y con una ayuda leve en la construcción del código.
+La IA se utilizó de forma acotada como apoyo para entender mensajes de error, revisar ideas sobre los operadores de Reactor y orientar dudas puntuales del entorno, con una ayuda leve en la construcción del código y sin escribir la solución por mí. Todas las pruebas, trazas y capturas corresponden a mis propias ejecuciones locales.
 
-| Aspecto | Detalle |
+| Campo | Detalle |
 |---|---|
-| Objetivo | Aclarar mensajes de error (Maven, JDK 21, argumentos `-D` en PowerShell), revisar ideas sobre el comportamiento de `Mono`/`Flux` y validar criterios de prueba. |
-| Alcance de la ayuda | Apoyo leve en la construcción del código y sugerencias puntuales de configuración (como ajustar `JAVA_HOME`, usar comillas en `-D` en PowerShell o `<mainClass>${exec.mainClass}</mainClass>` en `pom.xml`), manteniendo el desarrollo y las decisiones bajo mi autoría. |
-| Trabajo propio y verificación | Escribí y adapté el código de las fases, ejecuté todos los comandos (`mvn -v`, `exec:java`, `mvn test`), realicé los experimentos con `concatMap` y `flatMap`, tomé las capturas, redacté el análisis y registré los commits. Todas las pruebas y trazas son producto de mis propias ejecuciones. |
-| Limitaciones | La IA no tiene acceso a mi entorno local, por lo que cada cambio se comprobó ejecutándolo directamente y contrastando las predicciones con las salidas reales (como la cancelación observada en `take(3)` y la falla intencional al quitar `doOnCancel`). |
+| **Objetivo** | Aclarar mensajes de error (Maven, JDK 21, argumentos `-D` en PowerShell), revisar ideas sobre `Mono`/`Flux` y validar criterios de prueba. |
+| **Prompt relevante** | Consultas puntuales de revisión y depuración, por ejemplo: *"revisa si la fase 2 está de manera correcta"* y preguntas sobre el error de PowerShell con `-Dincludes` / `-Dexec.mainClass` sin comillas y cómo verificar la cancelación en `StepVerifier`. |
+| **Sugerencia aplicada** | Poner entre comillas los argumentos `-D...` en PowerShell, configurar `<mainClass>${exec.mainClass}</mainClass>` en `pom.xml`, apuntar `JAVA_HOME` al JDK 21 y agregar en `FlujoResumenesTest` (`cancelacionTrasLaPrimeraLineaLlegaALaFuente`) la comprobación de `"CANCELACION"` en la traza además de `PublisherProbe`. |
+| **Cómo la verificaste** | Con `mvn -v` (confirmó Java 21), ejecutando `mvn exec:java` en `Demostracion` y `App` (revisando `traza-exito.txt`, `traza-error.txt`, `traza-cancelacion.txt` y `traza-recuperacion.txt`) y corriendo `mvn test` (8 pruebas en verde: `FlujoResumenesTest`, `ServicioIncidenciasTest` y `ReactorDisponibleTest`). Además, en el paso 7.5 quité temporalmente `doOnCancel` y comprobé que `cancelacionTrasLaPrimeraLineaLlegaALaFuente` fallaba por la aserción sobre la traza. |
+| **Cambio que hiciste tú** | Instalé y configuré Maven 3.9.11 y JDK 21, escribí y ajusté el código en `ec.edu.espe.pa.reactivo`, realicé la mutación manual de `concatMap` por `flatMap` para comparar tiempos y orden, integré la verificación de traza en los tests, repetí las capturas con fecha/hora del sistema, redacté las conclusiones y gestioné los commits en Git. |
+| **Sugerencia descartada o limitación** | Se descartó depender solo de `PublisherProbe.assertWasCancelled()` porque envuelve la fuente desde afuera y no detecta si falta el `doOnCancel` interno de `FlujoResumenes`. También se descartó la predicción inicial de que `take(3)` no cancelaba al comprobar `cancelación observada` en ejecución real, y la primera captura de `flatMap` por haberse corrido sin guardar el archivo. La IA no puede ejecutar Maven localmente, por lo que cada resultado se validó en mi equipo. |
 

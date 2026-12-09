@@ -358,3 +358,6 @@ escenario=RECUPERACION | evento=CONSUMIDOR_COMPLETA | id=- | t= 741 ms | hilo=pa
 ### 2026-12-08 18:49 - `mvn-test.txt` regenerado
 - Volví a generar `evidencias/mvn-test.txt` con `mvn -B test | Out-File -Encoding utf8 evidencias\mvn-test.txt`, porque el archivo anterior era del cierre de la Fase 7 y mostraba 7 pruebas.
 - **Resultado:** `Tests run: 8, Failures: 0, Errors: 0, Skipped: 0`, BUILD SUCCESS (4 en `FlujoResumenesTest`, 1 en `ReactorDisponibleTest` y 3 en `ServicioIncidenciasTest`). `FlujoResumenesTest` tardó 0.352 s y la construcción 3.630 s.
+
+### 2026-12-08 19:55 - Historial de commits actualizado
+- Al revisar la entrega, `git-log.txt` y el README todavía mostraban hashes de antes de reescribir la historia (`69376a5`, `0d1ccfe`) y no incluían el último commit. Regeneré la lista con `git log`: ahora termina en `14b2058` (pasos finales de la tarea) y `51b6312` (versión final del trabajo), igual que en GitHub.
